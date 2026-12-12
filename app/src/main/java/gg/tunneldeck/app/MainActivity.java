@@ -16,7 +16,7 @@ import android.widget.*;
 
 import org.json.JSONObject;
 
-/** 面板式主界面：渐变顶栏 + 胶囊导航 + 卡片 KPI + 底部 Dock。纯代码构建，无 AndroidX。 */
+/** 面板式主界面：渐变顶栏 + 状态横幅 + 胶囊导航 + 卡片 KPI + 底部 Dock。 */
 public class MainActivity extends Activity {
 
     private static final String[] NAV = {
@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private static final String[] NAV_ICON = {
             "\u25C9", "\u25A6", "\u21C4", "\u2637", "\u25B1", "\u2630", "\u276E", "\u2699"
     };
+    private static final int[] DOCK_PAGES = {0, 1, 2, 4, 7};
     private static final int GREEN = 0xFF17A673;
     private static final int GREEN_DARK = 0xFF0E7E58;
     private static final int INK = 0xFF1F2D36;
@@ -33,12 +34,23 @@ public class MainActivity extends Activity {
     private static final int LINE = 0xFFE9EFF3;
 
     private LinearLayout navRow, content, dock;
-    private TextView tvStatus;
+    private TextView tvStatus, tvBanner, tvDiag;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private int current = 0;
+    private String lastSig = "";
 
     private final Runnable ticker = new Runnable() {
-        @Override public void run() { refreshStatus(); ui.postDelayed(this, 2000); }
+        @Override public void run() {
+            JSONObject s = CoreService.snapshot();
+            String sig = s.optString("panel") + "|" + s.optString("nginx") + "|" +
+                    s.optString("php") + "|" + s.optString("db") + "|" +
+                    s.optString("tunnel") + "|" + s.optString("official") + "|" +
+                    s.optString("link") + "|" + s.optString("hits");
+            refreshStatus(s);
+            // 只在真实状态变化时重绘，避免每 2 秒闪烁、丢滚动位置
+            if (!sig.equals(lastSig)) { lastSig = sig; render(current); }
+            ui.postDelayed(this, 2000);
+        }
     };
 
     @Override protected void onCreate(Bundle b) {
@@ -48,9 +60,11 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(BG);
 
         root.addView(header(), lp(-1, -2));
+        root.addView(statusBanner(), lp(-1, -2));
+
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
-        hs.setPadding(dp(14), dp(12), dp(14), dp(4));
+        hs.setPadding(dp(14), dp(12), dp(14), dp(2));
         navRow = new LinearLayout(this);
         navRow.setOrientation(LinearLayout.HORIZONTAL);
         hs.addView(navRow, new HorizontalScrollView.LayoutParams(-2, -2));
@@ -73,10 +87,10 @@ public class MainActivity extends Activity {
         Intent svc = new Intent(this, CoreService.class).setAction(CoreService.ACTION_START);
         startForegroundService(svc);
         render(0);
-        refreshStatus();
+        ui.post(ticker);
     }
 
-    @Override protected void onResume() { super.onResume(); ui.post(ticker); }
+    @Override protected void onResume() { super.onResume(); ui.removeCallbacks(ticker); ui.post(ticker); }
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(ticker); }
 
     // ---------------- 顶部 ----------------
@@ -110,12 +124,58 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private void refreshStatus() {
-        if (tvStatus == null) return;
-        JSONObject s = CoreService.snapshot();
+    /** 常驻状态横幅：开始时刻 / 已运行 / 最近诊断，不随切页消失。 */
+    private View statusBanner() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(14), dp(12), dp(14), dp(11));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.WHITE);
+        g.setCornerRadius(dp(15));
+        g.setStroke(1, LINE);
+        c.setBackground(g);
+        c.setElevation(dp(3));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        tvBanner = text("等待启动…", 11, 0xFF41535F, true);
+        tvBanner.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(tvBanner);
+        TextView live = text("实时", 10, GREEN, true);
+        live.setPadding(dp(9), dp(4), dp(9), dp(4));
+        GradientDrawable lp = new GradientDrawable();
+        lp.setCornerRadius(dp(20));
+        lp.setColor(0xFFE7F7F0);
+        live.setBackground(lp);
+        row.addView(live);
+        c.addView(row);
+
+        tvDiag = text("", 10, 0xFFC0392B, false);
+        tvDiag.setPadding(0, dp(5), 0, 0);
+        tvDiag.setMaxLines(2);
+        tvDiag.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(tvDiag);
+        return c;
+    }
+
+    private void refreshStatus(JSONObject s) {
+        if (tvStatus == null || tvBanner == null) return;
         boolean on = "运行中".equals(s.optString("panel"));
         tvStatus.setText(on ? "● 运行中" : "○ 未运行");
         tvStatus.setTextColor(on ? 0xFFE8FFF4 : 0xFFECEFF1);
+        String begin = s.optString("clock", "—");
+        String up = s.optString("uptime", "—");
+        tvBanner.setText(on
+                ? "开始 " + begin + "   ·   已运行 " + up + "   ·   访问 " + s.optString("hits", "0") + " 次"
+                : "面板未运行 · 点「启动全部」拉起本地服务与隧道");
+
+        String log = LogBus.lastProblem(this);
+        if (log.isEmpty()) {
+            tvDiag.setVisibility(View.GONE);
+        } else {
+            tvDiag.setVisibility(View.VISIBLE);
+            tvDiag.setText("\u26A0 " + log);
+        }
     }
 
     private void buildNav() {
@@ -158,13 +218,13 @@ public class MainActivity extends Activity {
         g.setCornerRadii(new float[]{dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
         g.setStroke(1, LINE);
         d.setBackground(g);
-        int[] pages = {0, 1, 2, 4, 7};
-        for (int pi : pages) {
+        for (int pi : DOCK_PAGES) {
             final int idx = pi;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(4), dp(4), dp(2));
+            item.setPadding(dp(4), dp(5), dp(4), dp(3));
+            item.setBackground(dockBg(false));
             TextView ic = text(NAV_ICON[pi], 16, idx == 0 ? GREEN : MUTED, true);
             ic.setGravity(Gravity.CENTER);
             TextView lb = text(NAV[pi], 10, idx == 0 ? GREEN : MUTED, idx == 0);
@@ -176,11 +236,19 @@ public class MainActivity extends Activity {
         return d;
     }
 
+    private GradientDrawable dockBg(boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(12));
+        g.setColor(on ? 0xFFE7F7F0 : Color.TRANSPARENT);
+        return g;
+    }
+
     private void syncNav(int idx) {
         buildNav();
         for (int i = 0; i < dock.getChildCount(); i++) {
             LinearLayout it = (LinearLayout) dock.getChildAt(i);
-            boolean on = ((int[]) new int[]{0, 1, 2, 4, 7})[i] == idx;
+            boolean on = DOCK_PAGES[i] == idx;
+            it.setBackground(dockBg(on));
             ((TextView) it.getChildAt(0)).setTextColor(on ? GREEN : MUTED);
             ((TextView) it.getChildAt(1)).setTextColor(on ? GREEN : MUTED);
         }
@@ -204,8 +272,7 @@ public class MainActivity extends Activity {
             case 6: terminal(); break;
             default: settings();
         }
-        View spacer = new View(this);
-        content.addView(spacer, lp(-1, dp(8)));
+        content.addView(new View(this), lp(-1, dp(8)));
     }
 
     private void home(JSONObject s) {
@@ -222,16 +289,17 @@ public class MainActivity extends Activity {
                         () -> openPanel(),
                         () -> copy("http://127.0.0.1:" + WebPanel.PORT + "/__bt/")
                 }));
-        content.addView(card("这是什么",
-                "无 root 的安卓「隧道运维面板」：把本机高位端口上的服务，通过内网穿透内核映射到公网。\n" +
-                "可执行文件随 APK 装进 nativeLibraryDir（绕过 Android 10+ 的 W^X 限制），全部绑高位端口，不碰系统目录。",
-                "\u25C9", "#17A673"));
         content.addView(rowsCard("运行明细", new String[][]{
+                {"开始时刻", s.optString("clock", "—")},
                 {"已运行时长", s.optString("uptime", "—")},
                 {"公网链路", s.optString("link", "未探测")},
                 {"官方状态", s.optString("official", "未同步")},
                 {"本机端口", s.optString("ports", "8080 / 8090 / 9000 / 3306")}
         }, "\u2630", "#2E8BD6"));
+        content.addView(card("这是什么",
+                "无 root 的安卓「隧道运维面板」：把本机高位端口上的服务，通过 frpc 内核映射到公网。\n" +
+                "可执行文件随 APK 装进 nativeLibraryDir（绕过 Android 10+ 的 W^X 限制），全部绑高位端口，不碰系统目录。",
+                "\u25C9", "#17A673"));
     }
 
     private void sites(JSONObject s) {
@@ -248,7 +316,8 @@ public class MainActivity extends Activity {
                 {"PHP FastCGI", "127.0.0.1:9000"},
                 {"MariaDB", "127.0.0.1:3306"},
                 {"网页根目录", "filesDir/www"},
-                {"Nginx 状态", s.optString("nginx", "停止")}
+                {"Nginx 状态", s.optString("nginx", "停止")},
+                {"本地站点数", s.optString("sites", "0")}
         }, "\u25A6", "#2E8BD6"));
         content.addView(card("公网入口",
                 "隧道把公网域名的请求转发到本机 8080，由 Nginx 决定交给静态目录还是 PHP-FastCGI。面板 8090 只对本机/局域网开放。",
@@ -269,21 +338,30 @@ public class MainActivity extends Activity {
                 {"本地地址", "127.0.0.1:8080"},
                 {"进程状态", s.optString("tunnel", "未运行")},
                 {"官方面板", s.optString("official", "未同步")},
-                {"链路探活", s.optString("link", "未探测")}
+                {"链路探活", s.optString("link", "未探测")},
+                {"当前域名", s.optString("domain", "未配置")}
         }, "\u21C4", "#E58A2B"));
-        content.addView(inputCard("ME Frp 访问密钥", "粘贴后自动拉取官方配置并启动", "Bearer Token",
-                v -> { Store.set(this, "me_token", v); toast("已保存密钥"); }));
+        content.addView(inputCard("ME Frp 访问密钥",
+                "保存后自动拉取官方配置并启动隧道", "Bearer Token",
+                v -> {
+                    Store.set(this, "me_token", v);
+                    act(CoreService.ACTION_PULL_CONFIG);
+                    toast("已保存密钥，正在拉取官方配置…");
+                }));
+        content.addView(inputCard("隧道 ID",
+                "对应官方 /auth/proxy/config 的 proxyId", "例如 377044",
+                v -> { Store.set(this, "proxy_id", v); toast("已保存隧道 ID，点「拉配置」生效"); }));
     }
 
     private void files(JSONObject s) {
-        content.addView(actions(new String[]{"\u229E 选择文件", "\u2716 清空", "\u2398 复制地址"},
+        content.addView(actions(new String[]{"\u229E 选择文件", "\u2716 清空", "\u29C9 打开下载页"},
                 new Runnable[]{
                         () -> pickFile(),
-                        () -> { WebPanel.clearFiles(this); toast("已清空"); },
-                        () -> copy("http://127.0.0.1:" + WebPanel.PORT + "/file/")
+                        () -> { WebPanel.clearFiles(this); toast("已清空"); render(current); },
+                        () -> openPath("/file/")
                 }));
         content.addView(rowsCard("文件（只读下载）", new String[][]{
-                {"目录", "filesDir/share"},
+                {"可下载文件", s.optString("files", "0")},
                 {"上传接口", "不提供（GET/HEAD 外一律 405）"},
                 {"路径校验", "已开启（防穿越）"}
         }, "\u2637", "#8B62D6"));
@@ -298,9 +376,10 @@ public class MainActivity extends Activity {
         }));
         content.addView(rowsCard("实时明细", new String[][]{
                 {"面板", s.optString("panel", "停止")},
+                {"开始时刻", s.optString("clock", "—")},
                 {"公网链路", s.optString("link", "未探测")},
-                {"访问次数", s.optString("hits", "0")},
-                {"运行时长", s.optString("uptime", "—")}
+                {"运行时长", s.optString("uptime", "—")},
+                {"访问次数", s.optString("hits", "0")}
         }, "\u25B1", "#17A673"));
         content.addView(card("数据来源",
                 "全部来自本机真实状态：进程存活、裸 Socket 探活、内核输出与官方 API 回查，没有占位值。",
@@ -308,11 +387,11 @@ public class MainActivity extends Activity {
     }
 
     private void logs() {
-        content.addView(actions(new String[]{"\u2716 清空", "\u2398 复制", "\u2193 导出"},
+        content.addView(actions(new String[]{"\u2716 清空", "\u2398 复制", "\u21BB 刷新"},
                 new Runnable[]{
                         () -> { LogBus.clear(this); render(5); },
                         () -> copy(LogBus.read(this)),
-                        () -> copy(LogBus.read(this))
+                        () -> render(5)
                 }));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -320,20 +399,48 @@ public class MainActivity extends Activity {
         tv.setTypeface(Typeface.MONOSPACE);
         tv.setLineSpacing(dp(2), 1f);
         box.addView(tv);
-        content.addView(wrapCard(box, "运行日志", "\u2630", "#2E8BD6"));
+        content.addView(wrapCard(box, "运行日志（含原因与建议）", "\u2630", "#2E8BD6"));
     }
 
+    private TextView termOut;
     private void terminal() {
         content.addView(card("终端（白名单）",
-                "不执行任意 shell。仅允许状态查询类指令，避免无 root 环境下的注入与风控问题。",
+                "不执行任意 shell。仅允许状态查询类指令，避免无 root 环境下的注入与风控问题。\n" +
+                "可用：status / ports / nginx / tunnel / help",
                 "\u276E", "#E58A2B"));
-        content.addView(inputCard("输入指令", "status / ports / nginx / tunnel / help", "status",
-                v -> toast(TunnelEngine.whitelist(v, CoreService.snapshot()))));
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(text("输入指令", 11, MUTED, false));
+        EditText et = new EditText(this);
+        et.setHint("status");
+        et.setSingleLine(true);
+        et.setTextSize(12);
+        et.setInputType(InputType.TYPE_CLASS_TEXT);
+        et.setPadding(dp(10), dp(9), dp(10), dp(9));
+        GradientDrawable eg = new GradientDrawable();
+        eg.setCornerRadius(dp(10));
+        eg.setColor(0xFFF6F9FB);
+        eg.setStroke(1, LINE);
+        et.setBackground(eg);
+        box.addView(et, lp(-1, -2, 0, dp(9), 0, dp(9)));
+        Button ok = button("执行", true);
+        termOut = text("等待输入…", 10, 0xFF3A4A55, false);
+        termOut.setTypeface(Typeface.MONOSPACE);
+        termOut.setPadding(0, dp(10), 0, 0);
+        termOut.setLineSpacing(dp(2), 1f);
+        ok.setOnClickListener(v -> {
+            String r = TunnelEngine.whitelist(et.getText().toString().trim(), CoreService.snapshot());
+            termOut.setText(r);
+        });
+        box.addView(ok);
+        box.addView(termOut);
+        content.addView(wrapCard(box, "终端输出", "\u276E", "#E58A2B"));
     }
 
     private void settings() {
         content.addView(rowsCard("版本与环境", new String[][]{
-                {"版本", "1.0.0"}, {"min / target", "26 / 35"},
+                {"版本", "1.1.0"}, {"min / target", "26 / 35"},
                 {"页面对齐", "16KB（zipalign -P 16）"},
                 {"执行策略", "nativeLibraryDir / PIE / W^X 合规"},
                 {"明文 HTTP", "仅环回与局域网"},
@@ -377,15 +484,17 @@ public class MainActivity extends Activity {
                 g.setStroke(1, LINE);
                 c.setBackground(g);
                 c.setElevation(dp(2));
-                TextView ic = text(it[2], 15, Color.parseColor(it[3]), true);
-                c.addView(ic);
-                TextView k = text(it[0], 11, MUTED, false);
-                k.setPadding(0, dp(3), 0, 0);
-                c.addView(k);
-                TextView v = text(it[1], 14, Color.parseColor("#1F2D36"), true);
+                LinearLayout head = new LinearLayout(this);
+                head.setOrientation(LinearLayout.HORIZONTAL);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                head.addView(text(it[2], 14, Color.parseColor(it[3]), true));
+                TextView k = text("  " + it[0], 11, MUTED, false);
+                head.addView(k);
+                c.addView(head);
+                TextView v = text(it[1], 15, Color.parseColor("#1F2D36"), true);
                 v.setSingleLine(true);
                 v.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                v.setPadding(0, dp(2), 0, 0);
+                v.setPadding(0, dp(6), 0, 0);
                 c.addView(v);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
                 p.setMargins(0, 0, j == 0 ? dp(10) : 0, dp(10));
@@ -446,13 +555,16 @@ public class MainActivity extends Activity {
         eg.setStroke(1, LINE);
         et.setBackground(eg);
         box.addView(et, lp(-1, -2, 0, dp(9), 0, dp(9)));
-        Button ok = button("保存", true);
-        ok.setOnClickListener(v -> cb.accept(et.getText().toString().trim()));
+        Button ok = button("保存并生效", true);
+        ok.setOnClickListener(v -> {
+            String s = et.getText().toString().trim();
+            if (s.isEmpty()) { toast("请先输入内容"); return; }
+            cb.accept(s);
+        });
         box.addView(ok);
         return wrapCard(box, title, "\u2699", "#8B62D6");
     }
 
-    /** 统一卡片外壳：标题行带彩色圆形徽标，内容可任意。 */
     private View wrapCard(View inner, String title, String icon, String color) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
@@ -474,8 +586,7 @@ public class MainActivity extends Activity {
         ig.setColor(Color.parseColor(color));
         ic.setBackground(ig);
         head.addView(ic, new LinearLayout.LayoutParams(dp(26), dp(26)));
-        TextView h = text("  " + title, 14, Color.parseColor("#1F2D36"), true);
-        head.addView(h);
+        head.addView(text("  " + title, 14, Color.parseColor("#1F2D36"), true));
         c.addView(head);
         View hr = new View(this);
         hr.setBackgroundColor(LINE);
@@ -492,7 +603,11 @@ public class MainActivity extends Activity {
         for (int i = 0; i < names.length; i++) {
             Button b = button(names[i], i == 0);
             final Runnable r = acts[i];
-            b.setOnClickListener(v -> { r.run(); render(current); });
+            b.setOnClickListener(v -> {
+                r.run();
+                // 服务是异步的，延迟刷新才能看到真实状态，不再「点了像没反应」
+                ui.postDelayed(() -> render(current), 900);
+            });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
             p.setMargins(0, 0, dp(6), 0);
             row.addView(b, p);
@@ -540,7 +655,6 @@ public class MainActivity extends Activity {
     private void act(String a) {
         Intent i = new Intent(this, CoreService.class).setAction(a);
         startForegroundService(i);
-        toast("已请求：" + a);
     }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
     private void copy(String s) {
@@ -549,10 +663,11 @@ public class MainActivity extends Activity {
         cm.setPrimaryClip(android.content.ClipData.newPlainText("tunneldeck", s));
         toast("已复制");
     }
-    private void openPanel() {
-        Intent i = new Intent(Intent.ACTION_VIEW,
-                android.net.Uri.parse("http://127.0.0.1:" + WebPanel.PORT + "/__bt/"));
-        try { startActivity(i); } catch (Exception e) { toast("无可用浏览器"); }
+    private void openPanel() { openPath("/__bt/"); }
+    private void openPath(String path) {
+        Intent i = new Intent(this, PanelActivity.class);
+        i.putExtra(PanelActivity.EXTRA_PATH, path);
+        startActivity(i);
     }
     private void pickFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);

@@ -149,8 +149,10 @@ for abi in "${!ABI_ARCH[@]}"; do
   done
   echo "  解包 $ok 个"
 
-  # 依赖 so：只取无版本后缀的 lib*.so，APK 内不保留符号链接
-  find "$sysroot" -type f -name 'lib*.so' -print 2>/dev/null | while read -r f; do
+  # 依赖 so：必须保留 libssl.so.3 这类带版本后缀的文件名，
+  # 否则 Termux 二进制启动时 DT_NEEDED 找不到库，表现为「启动后立刻退出」。
+  # APK 的 lib/<abi>/ 下文件名不限 .so，原样复制即可。
+  find "$sysroot" -type f \( -name 'lib*.so' -o -name 'lib*.so.*' \) -print 2>/dev/null | while read -r f; do
     cp -f "$f" "$OUT/$abi/$(basename "$f")"
   done
 

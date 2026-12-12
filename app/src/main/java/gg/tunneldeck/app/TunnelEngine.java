@@ -58,6 +58,10 @@ public final class TunnelEngine {
         }
         File f = cfg(c);
         if (!f.exists() || f.length() < 20) writeConf(c, defaultToml(c));
+        if (Store.get(c, "me_token", "").isEmpty()) {
+            LogBus.reason(c, "隧道", "尚未保存 ME Frp 访问密钥，兜底配置里的 token 为空",
+                    "到「隧道」页粘贴访问密钥并填写隧道 ID，再点「拉配置」");
+        }
         try {
             ProcessBuilder pb = new ProcessBuilder(b.getAbsolutePath(), "-c", f.getAbsolutePath());
             pb.environment().put("LD_LIBRARY_PATH", c.getApplicationInfo().nativeLibraryDir);

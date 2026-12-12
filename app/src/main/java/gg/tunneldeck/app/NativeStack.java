@@ -112,6 +112,10 @@ public final class NativeStack {
         if (db != null) {
             File data = new File(c.getFilesDir(), "stack/db");
             if (!data.exists()) data.mkdirs();
+            if (!new File(data, "mysql").exists()) {
+                LogBus.reason(c, "栈", "MariaDB 数据目录未初始化（缺少 mysql/ 系统库）",
+                        "首次启动需初始化数据目录；本机无 root 环境下该组件可能不可用");
+            }
             spawn(c, "db", db,
                     "--datadir=" + data.getAbsolutePath(),
                     "--socket=" + base(c) + "/stack/run/mysql.sock",
@@ -156,7 +160,17 @@ public final class NativeStack {
                 String line;
                 int n = 0;
                 while ((line = r.readLine()) != null && n++ < 400) {
-                    LogBus.i(c, key, line.length() > 220 ? line.substring(0, 220) : line);
+                    String s = line.length() > 220 ? line.substring(0, 220) : line;
+                    String low = s.toLowerCase();
+                    if (low.contains("not found") || low.contains("cannot link") ||
+                        low.contains("error=") || low.contains("permission denied")) {
+                        LogBus.reason(c, key, s,
+                                "依赖库缺失或内核不兼容；查看日志页确认 lib*.so 是否齐全");
+                    } else if (low.contains("error") || low.contains("failed")) {
+                        LogBus.reason(c, key, s, "检查配置路径、端口占用与数据目录权限");
+                    } else {
+                        LogBus.i(c, key, s);
+                    }
                 }
             } catch (Exception ignored) {}
             LogBus.w(c, "栈", key + " 进程已退出");
@@ -199,6 +213,7 @@ public final class NativeStack {
             STATUS.put(e.getKey(), "已停止");
         }
         PROCS.clear();
+        restarts = 0;
         LogBus.i(c, "栈", "本地服务栈已停止");
     }
 

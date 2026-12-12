@@ -69,6 +69,11 @@ public final class WebPanel {
         return a == null ? 0 : a.length;
     }
 
+    public static int fileCount() {
+        String[] a = (app == null) ? null : share(app).list();
+        return a == null ? 0 : a.length;
+    }
+
     private static void handle(Context c, Socket s) {
         try (Socket sock = s) {
             InputStream in = sock.getInputStream();

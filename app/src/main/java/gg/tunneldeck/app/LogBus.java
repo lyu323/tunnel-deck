@@ -43,6 +43,20 @@ public final class LogBus {
         return MEM.toString();
     }
 
+    /** 最后一条告警/错误，供状态横幅与诊断卡显示。 */
+    public static synchronized String lastProblem(Context c) {
+        String all = read(c);
+        String[] lines = all.split("\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String l = lines[i];
+            if (l.contains("  E  ") || l.contains("  W  ")) {
+                String s = l.length() > 150 ? l.substring(0, 150) : l;
+                return s.trim();
+            }
+        }
+        return "";
+    }
+
     public static void clear(Context c) {
         MEM.setLength(0);
         File f = new File(c.getFilesDir(), "runtime.log");

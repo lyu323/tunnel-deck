@@ -107,7 +107,7 @@ jobs:
         if: always()
         run: |
           APK=$(find app/build/outputs/apk/release -name '*.apk' 2>/dev/null | head -1)
-          [ -n "$APK" ] && cp "$APK" dist/TunnelDeck-1.0.0.apk || true
+          [ -n "$APK" ] && cp "$APK" dist/TunnelDeck-1.1.0.apk || true
           echo "== dist =="; ls -lh dist || true
           git config user.name "TunnelDeck CI"
           git config user.email "ci@local"

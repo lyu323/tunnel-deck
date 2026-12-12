@@ -32,6 +32,7 @@ public class CoreService extends Service {
     public static final String ACTION_ROM_SETTINGS = "td.rom";
     public static final String ACTION_NOTIF_SETTINGS = "td.notif";
 
+    private static volatile Context appCtx;
     private static volatile long startedAt = 0L;
     private static volatile String state = "停止";
     private static volatile String linkState = "未探测";
@@ -59,6 +60,7 @@ public class CoreService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        appCtx = getApplicationContext();
         Store.init(this);
         Notif.ensure(this);
         LogBus.i(this, "服务", "前台服务已创建");
@@ -132,7 +134,7 @@ public class CoreService extends Service {
                 shutdown();
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
-                break;
+                return;               // 已停止，不能再发一条「已停止」通知
             default: break;
         }
         refreshNotif();
@@ -172,8 +174,12 @@ public class CoreService extends Service {
             o.put("official", official);
             o.put("link", linkState);
             o.put("uptime", duration(startedAt));
+            o.put("clock", clock(startedAt));
             o.put("hits", String.valueOf(WebPanel.hits()));
-            o.put("files", "见 /file/ 页");
+            o.put("files", String.valueOf(WebPanel.fileCount()));
+            o.put("sites", appCtx == null ? "0" : String.valueOf(Store.siteCount(appCtx)));
+            String d = appCtx == null ? "" : Store.get(appCtx, "domain", "");
+            o.put("domain", d.isEmpty() ? "未配置" : d);
             o.put("ports", "8080 / 8090 / 9000 / 3306");
         } catch (Exception ignored) {}
         return o;
