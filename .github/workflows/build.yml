@@ -9,7 +9,7 @@ on:
       components:
         description: '注入的本地服务组件'
         required: false
-        default: 'nginx,php,db'
+        default: 'nginx,php,db,frp'
 
 permissions:
   contents: write
@@ -48,7 +48,7 @@ jobs:
         run: |
           mkdir -p dist
           chmod +x native/build_all.sh
-          COMPONENTS="${{ github.event.inputs.components || 'nginx,php,db' }}" \
+          COMPONENTS="${{ github.event.inputs.components || 'nginx,php,db,frp' }}" \
             ./native/build_all.sh 2>&1 | tee dist/inject-report.txt || true
           echo "== jniLibs ==" | tee -a dist/inject-report.txt
           find app/src/main/jniLibs -type f -printf '%p %k KB\n' 2>/dev/null \

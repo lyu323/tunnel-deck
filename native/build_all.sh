@@ -12,7 +12,7 @@
 # 用法：COMPONENTS=nginx,php,db ./native/build_all.sh
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-COMPONENTS="${COMPONENTS:-nginx,php,db}"
+COMPONENTS="${COMPONENTS:-nginx,php,db,frp}"
 WORK="$ROOT/native/.work"
 OUT="$ROOT/app/src/main/jniLibs"
 mkdir -p "$WORK" "$OUT"
@@ -28,7 +28,8 @@ BASE=""
 declare -A ABI_ARCH=( [arm64-v8a]=aarch64 [armeabi-v7a]=arm [x86_64]=x86_64 )
 declare -A MAIN_BIN=( [nginx]="libnginx.so:/usr/bin/nginx"
                       [php]="libphpcgi.so:/usr/bin/php-cgi"
-                      [mariadb]="libmariadbd.so:/usr/bin/mariadbd" )
+                      [mariadb]="libmariadbd.so:/usr/bin/mariadbd"
+                      [frp]="libfrpc.so:/usr/bin/frpc" )
 IFS=',' read -ra WANTED <<< "$COMPONENTS"
 
 pick_base() {
@@ -130,6 +131,7 @@ for abi in "${!ABI_ARCH[@]}"; do
       nginx) WANTED_PKGS+=(nginx) ;;
       php)   WANTED_PKGS+=(php) ;;
       db)    WANTED_PKGS+=(mariadb) ;;
+      frp)   WANTED_PKGS+=(frp) ;;
     esac
   done
   [ "${#WANTED_PKGS[@]}" = 0 ] && continue

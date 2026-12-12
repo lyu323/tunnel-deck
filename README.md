@@ -64,8 +64,8 @@ gh run download --repo 你的用户名/tunnel-deck -n TunnelDeck-release
 
 ## 组件注入脚本
 
-`native/build_all.sh` 从 `packages.termux.dev` 的 Packages 索引解析并下载 `nginx / php / mariadb` 及其运行库 deb，解包后把主程序改名为 `libnginx.so`、`libphpcgi.so`、`libmariadbd.so`，依赖 `lib*.so` 一并放进 `app/src/main/jniLibs/<abi>/`（`arm64-v8a / armeabi-v7a / x86_64`）。
-任一组件失败只跳过它，APK 仍会产出，面板对应行显示「未内置」——不假装成功。
+`native/build_all.sh` 从 `packages.termux.dev` 的 Packages 索引按 Depends 递归解析并下载 `nginx / php / mariadb / frp` 及其运行库 deb，解包后把主程序改名为 `libnginx.so`、`libphpcgi.so`、`libmariadbd.so`、`libfrpc.so`，依赖 `lib*.so` 一并放进 `app/src/main/jniLibs/<abi>/`（`arm64-v8a / armeabi-v7a / x86_64`）。
+任一组件失败只跳过它，APK 仍会产出，面板对应行显示「未内置」——不假装成功。注入清单会随构建归档到 `apk` 分支的 `dist/inject-report.txt`。
 
 ## 如实说的边界
 

@@ -24,9 +24,9 @@ TunnelDeck 第三方组件许可说明
    liblzma / libcrypt / libandroid-support 等）
    许可：Apache-2.0、BSD、MIT、zlib、LGPL 等，各自以官方声明为准。
 
-5. frpc（隧道内核，可选注入 libfrpc.so）
+5. frpc（隧道内核，构建时注入 libfrpc.so）
    许可：Apache-2.0，来源 https://github.com/fatedier/frp
-   说明：本仓库不自带该二进制，由使用者自行放入 jniLibs/<abi>/。
+   说明：构建期取自 Termux 官方包 frp（Bionic PIE），装入 nativeLibraryDir。
 
 Termux 软件包索引：https://packages.termux.dev/apt/termux-main/
 Termux 项目：https://github.com/termux
