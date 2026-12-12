@@ -1,0 +1,108 @@
+镜像：https://packages.termux.dev/apt/termux-main
+== armeabi-v7a (arm) ==
+  依赖闭包 39 个包
+  解包 39 个
+  ★ 注入 libfrpc.so (17M)
+  ★ 注入 libnginx.so (848K)
+  ★ 注入 libphpcgi.so (20M)
+  ★ 注入 libmariadbd.so (18M)
+  jniLibs/armeabi-v7a: 52 个文件
+== x86_64 (x86_64) ==
+  依赖闭包 39 个包
+  解包 39 个
+  ★ 注入 libfrpc.so (20M)
+  ★ 注入 libnginx.so (1.3M)
+  ★ 注入 libphpcgi.so (24M)
+  ★ 注入 libmariadbd.so (27M)
+  jniLibs/x86_64: 52 个文件
+== arm64-v8a (aarch64) ==
+  依赖闭包 39 个包
+  解包 39 个
+  ★ 注入 libfrpc.so (18M)
+  ★ 注入 libnginx.so (1.3M)
+  ★ 注入 libphpcgi.so (24M)
+  ★ 注入 libmariadbd.so (26M)
+  jniLibs/arm64-v8a: 52 个文件
+完成。产物在 app/src/main/jniLibs/
+== jniLibs ==
+app/src/main/jniLibs/armeabi-v7a/libnginx.so 848 KB
+app/src/main/jniLibs/armeabi-v7a/libz.so.1.4 56 KB
+app/src/main/jniLibs/armeabi-v7a/libngtcp2_crypto_ossl.so 32 KB
+app/src/main/jniLibs/armeabi-v7a/libedit.so 120 KB
+app/src/main/jniLibs/armeabi-v7a/libpcre2-posix.so 8 KB
+app/src/main/jniLibs/armeabi-v7a/libreadline.so.8.3 204 KB
+app/src/main/jniLibs/armeabi-v7a/libbz2.so.1.0.8 40 KB
+app/src/main/jniLibs/armeabi-v7a/libiconv.so 1016 KB
+app/src/main/jniLibs/armeabi-v7a/libffi.so 36 KB
+app/src/main/jniLibs/armeabi-v7a/libpcre2-16.so 368 KB
+app/src/main/jniLibs/armeabi-v7a/libnghttp2.so 112 KB
+app/src/main/jniLibs/armeabi-v7a/libicuuc.so.79.1 1416 KB
+app/src/main/jniLibs/armeabi-v7a/libngtcp2.so 268 KB
+app/src/main/jniLibs/armeabi-v7a/libnghttp3.so 112 KB
+app/src/main/jniLibs/armeabi-v7a/libpcre2-8.so 396 KB
+app/src/main/jniLibs/armeabi-v7a/libicudata.so.79.1 32776 KB
+app/src/main/jniLibs/armeabi-v7a/libmariadbd.so 17948 KB
+app/src/main/jniLibs/armeabi-v7a/libonig.so 476 KB
+app/src/main/jniLibs/armeabi-v7a/liblzma.so.5.8.5 120 KB
+app/src/main/jniLibs/armeabi-v7a/libzstd.so.1.6.0 508 KB
+app/src/main/jniLibs/armeabi-v7a/libcapstone.so 6780 KB
+app/src/main/jniLibs/armeabi-v7a/libxslt.so 160 KB
+app/src/main/jniLibs/armeabi-v7a/libssh2.so 164 KB
+app/src/main/jniLibs/armeabi-v7a/libcurl.so 672 KB
+app/src/main/jniLibs/armeabi-v7a/libexslt.so 56 KB
+app/src/main/jniLibs/armeabi-v7a/libandroid-glob.so 8 KB
+app/src/main/jniLibs/armeabi-v7a/libcrypto.so.3 2736 KB
+app/src/main/jniLibs/armeabi-v7a/libpcre2-32.so 356 KB
+app/src/main/jniLibs/armeabi-v7a/libgpg-error.so 92 KB
+app/src/main/jniLibs/armeabi-v7a/libphpcgi.so 19764 KB
+app/src/main/jniLibs/armeabi-v7a/libgmp.so 268 KB
+app/src/main/jniLibs/armeabi-v7a/liblz4.so 116 KB
+app/src/main/jniLibs/armeabi-v7a/libncursesw.so.6.5 252 KB
+app/src/main/jniLibs/armeabi-v7a/libc++_shared.so 972 KB
+app/src/main/jniLibs/armeabi-v7a/libresolv_wrapper.so 16 KB
+app/src/main/jniLibs/armeabi-v7a/libicuio.so.79.1 36 KB
+app/src/main/jniLibs/armeabi-v7a/libicutu.so.79.1 144 KB
+app/src/main/jniLibs/armeabi-v7a/libicui18n.so.79.1 2244 KB
+app/src/main/jniLibs/armeabi-v7a/libicutest.so.79.1 48 KB
+app/src/main/jniLibs/armeabi-v7a/libmariadb.so 216 KB
+app/src/main/jniLibs/armeabi-v7a/libfrpc.so 17284 KB
+app/src/main/jniLibs/armeabi-v7a/libcharset.so 4 KB
+app/src/main/jniLibs/armeabi-v7a/libgcrypt.so 776 KB
+app/src/main/jniLibs/armeabi-v7a/libcrypt.so 16 KB
+app/src/main/jniLibs/armeabi-v7a/libxml2.so.16.1.4 700 KB
+app/src/main/jniLibs/armeabi-v7a/libtidy.so 764 KB
+app/src/main/jniLibs/armeabi-v7a/libgmpxx.so 20 KB
+app/src/main/jniLibs/armeabi-v7a/libssl.so.3 568 KB
+app/src/main/jniLibs/armeabi-v7a/libzip.so 88 KB
+app/src/main/jniLibs/armeabi-v7a/libhistory.so.8.3 28 KB
+app/src/main/jniLibs/armeabi-v7a/libsqlite3.so.3.55.0 836 KB
+app/src/main/jniLibs/armeabi-v7a/libandroid-support.so 20 KB
+app/src/main/jniLibs/x86_64/libnginx.so 1320 KB
+app/src/main/jniLibs/x86_64/libz.so.1.4 84 KB
+app/src/main/jniLibs/x86_64/libngtcp2_crypto_ossl.so 44 KB
+app/src/main/jniLibs/x86_64/libedit.so 192 KB
+app/src/main/jniLibs/x86_64/libpcre2-posix.so 8 KB
+app/src/main/jniLibs/x86_64/libreadline.so.8.3 304 KB
+app/src/main/jniLibs/x86_64/libbz2.so.1.0.8 56 KB
+app/src/main/jniLibs/x86_64/libiconv.so 1064 KB
+app/src/main/jniLibs/x86_64/libffi.so 56 KB
+app/src/main/jniLibs/x86_64/libpcre2-16.so 500 KB
+app/src/main/jniLibs/x86_64/libnghttp2.so 156 KB
+app/src/main/jniLibs/x86_64/libicuuc.so.79.1 1956 KB
+app/src/main/jniLibs/x86_64/libngtcp2.so 360 KB
+app/src/main/jniLibs/x86_64/libnghttp3.so 152 KB
+app/src/main/jniLibs/x86_64/libpcre2-8.so 540 KB
+app/src/main/jniLibs/x86_64/libicudata.so.79.1 32776 KB
+app/src/main/jniLibs/x86_64/libmariadbd.so 26996 KB
+app/src/main/jniLibs/x86_64/libonig.so 580 KB
+app/src/main/jniLibs/x86_64/liblzma.so.5.8.5 164 KB
+app/src/main/jniLibs/x86_64/libzstd.so.1.6.0 752 KB
+app/src/main/jniLibs/x86_64/libcapstone.so 9096 KB
+app/src/main/jniLibs/x86_64/libxslt.so 232 KB
+app/src/main/jniLibs/x86_64/libssh2.so 244 KB
+app/src/main/jniLibs/x86_64/libcurl.so 1016 KB
+app/src/main/jniLibs/x86_64/libexslt.so 76 KB
+app/src/main/jniLibs/x86_64/libandroid-glob.so 12 KB
+app/src/main/jniLibs/x86_64/libcrypto.so.3 5412 KB
+app/src/main/jniLibs/x86_64/libpcre2-32.so 480 KB
+382M	app/src/main/jniLibs
