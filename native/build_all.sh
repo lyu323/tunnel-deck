@@ -44,7 +44,8 @@ pick_base() {
 }
 
 fetch_index() {
-  local arch="$1" out="$WORK/Packages.$arch"
+  local arch="$1"
+  local out="$WORK/Packages.$arch"
   [ -s "$out" ] && return 0
   curl -fsSL --retry 3 -m 60 "$BASE/dists/stable/main/binary-$arch/Packages.gz" \
        -o "$out.gz" 2>/dev/null || return 1
@@ -76,7 +77,9 @@ PY
 
 # 下载一个包（含重试），返回 deb 路径
 resolve() {
-  local arch="$1" pkg="$2" out="$WORK/$arch/$pkg.deb"
+  local arch="$1"
+  local pkg="$2"
+  local out="$WORK/$arch/$pkg.deb"
   mkdir -p "$WORK/$arch"
   [ -s "$out" ] && return 0
   local f; f="$(pkg_field "$arch" "$pkg" Filename)"
@@ -152,8 +155,10 @@ for abi in "${!ABI_ARCH[@]}"; do
   for pkg in "${!MAIN_BIN[@]}"; do
     val="${MAIN_BIN[$pkg]}"
     soname="${val%%:*}"; rel="${val#*:}"
-    src="$sysroot/${rel#/}"
-    if [ -f "$src" ]; then
+    # Termux deb 内实际布局是 data/data/com.termux/files/usr/...
+    name="${rel##*/}"
+    src="$(find "$sysroot" -type f -name "$name" -path '*/usr/bin/*' 2>/dev/null | head -1)"
+    if [ -n "$src" ] && [ -f "$src" ]; then
       cp -f "$src" "$OUT/$abi/$soname"
       chmod 755 "$OUT/$abi/$soname"
       echo "  ★ 注入 $soname ($(du -h "$src" | cut -f1))"
