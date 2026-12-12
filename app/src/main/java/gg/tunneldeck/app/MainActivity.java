@@ -526,6 +526,32 @@ public class MainActivity extends Activity {
         return et;
     }
 
+    /** 本机签名证书指纹，方便核对是否同一张证书。 */
+    private String certFingerprint() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(
+                    getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            android.content.pm.Signature[] arr = pi.signingInfo != null
+                    ? pi.signingInfo.getApkContentsSigners() : pi.signatures;
+            if (arr == null || arr.length == 0) return "未知";
+            byte[] b = java.security.MessageDigest.getInstance("SHA-256").digest(arr[0].toByteArray());
+            StringBuilder o = new StringBuilder();
+            for (int i = 0; i < 4; i++) { if (i > 0) o.append(':'); o.append(String.format("%02X", b[i])); }
+            return o.toString();
+        } catch (Exception e) { return "未知"; }
+    }
+
+    private void importConfig() {
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        android.content.ClipData cd = cm.getPrimaryClip();
+        if (cd == null || cd.getItemCount() == 0) { toast("剪贴板为空"); return; }
+        CharSequence cs = cd.getItemAt(0).getText();
+        String r = Store.importConfig(this, cs == null ? "" : cs.toString());
+        toast(r);
+        if (r.startsWith("已恢复")) act(CoreService.ACTION_PULL_CONFIG);
+    }
+
     // ---------------- UI 组件 ----------------
     private View sectionTitle(String title) {
         LinearLayout b = new LinearLayout(this);
