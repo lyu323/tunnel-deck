@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -39,20 +40,22 @@ public class CoreService extends Service {
     private static volatile String official = "未同步";
     private static volatile boolean running = false;
 
-    private final Handler h = new Handler(Looper.getMainLooper());
+    // 必须跑在后台线程：Socket / HttpURLConnection 在主线程会被
+    // NetworkOnMainThreadException 掐断，表现为「探测超时」「回查失败」假故障。
+    private HandlerThread worker;
+    private Handler h;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock wake;
+    private int ticks = 0;
 
     private final Runnable probe = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            // 3 秒探活：面板 / Nginx / 隧道，掉线自动拉起
-            if (!WebPanel.alive()) {
-                LogBus.w(CoreService.this, "面板", "端口无响应，自动重新拉起");
-                WebPanel.start(CoreService.this);
-            }
+            if (!WebPanel.alive()) WebPanel.start(CoreService.this);
             NativeStack.probe(CoreService.this);
             TunnelEngine.probe(CoreService.this);
-            linkState = TunnelEngine.linkProbe(CoreService.this);
+            // 公网探活每 5 轮（15 秒）一次，别刷屏也别拖慢前台
+            if (ticks++ % 5 == 0) linkState = TunnelEngine.linkProbe(CoreService.this);
             refreshNotif();
             h.postDelayed(this, 3000);
         }
@@ -61,6 +64,9 @@ public class CoreService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         appCtx = getApplicationContext();
+        worker = new HandlerThread("td-worker");
+        worker.start();
+        h = new Handler(worker.getLooper());
         Store.init(this);
         Notif.ensure(this);
         LogBus.i(this, "服务", "前台服务已创建");
@@ -103,32 +109,14 @@ public class CoreService extends Service {
             case ACTION_STOP_TUNNEL: TunnelEngine.stop(this); break;
             case ACTION_PULL_CONFIG: TunnelEngine.pullOfficial(this); break;
             case ACTION_RECHECK:
-                official = TunnelEngine.recheck(this);
-                linkState = TunnelEngine.linkProbe(this);
+                h.post(() -> {
+                    official = TunnelEngine.recheck(this);
+                    linkState = TunnelEngine.linkProbe(this);
+                    refreshNotif();
+                });
                 break;
-            case ACTION_BATTERY:
-                try {
-                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                    i.setData(Uri.parse("package:" + getPackageName()));
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                } catch (Exception e) { LogBus.w(this, "保活", "电池白名单弹窗不可用"); }
-                break;
-            case ACTION_ROM_SETTINGS:
-                try {
-                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                    i.setData(Uri.parse("package:" + getPackageName()));
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                } catch (Exception e) { LogBus.w(this, "保活", "厂商设置不可打开"); }
-                break;
-            case ACTION_NOTIF_SETTINGS:
-                try {
-                    Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                    i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                } catch (Exception e) { LogBus.w(this, "通知", "设置页不可用"); }
+            case ACTION_BATTERY: case ACTION_ROM_SETTINGS: case ACTION_NOTIF_SETTINGS:
+                main.post(() -> openSettings(a));
                 break;
             case ACTION_STOP_ALL:
                 shutdown();
@@ -138,6 +126,24 @@ public class CoreService extends Service {
             default: break;
         }
         refreshNotif();
+    }
+
+    private void openSettings(String a) {
+        try {
+            Intent i;
+            if (ACTION_BATTERY.equals(a)) {
+                i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                i.setData(Uri.parse("package:" + getPackageName()));
+            } else if (ACTION_ROM_SETTINGS.equals(a)) {
+                i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + getPackageName()));
+            } else {
+                i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) { LogBus.w(this, "设置", "系统设置页不可打开"); }
     }
 
     private void shutdown() {
@@ -159,6 +165,7 @@ public class CoreService extends Service {
 
     @Override public void onDestroy() {
         shutdown();
+        if (worker != null) { worker.quitSafely(); worker = null; }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent i) { return null; }
@@ -180,7 +187,10 @@ public class CoreService extends Service {
             o.put("sites", appCtx == null ? "0" : String.valueOf(Store.siteCount(appCtx)));
             String d = appCtx == null ? "" : Store.get(appCtx, "domain", "");
             o.put("domain", d.isEmpty() ? "未配置" : d);
-            o.put("ports", "8080 / 8090 / 9000 / 3306");
+            o.put("ports", appCtx == null ? "—" : Ports.summary(appCtx));
+            o.put("local", appCtx == null ? "—" : Ports.localAddress(appCtx));
+            o.put("node", appCtx == null ? "—" : Ports.node(appCtx) + ":" + Ports.nodePort(appCtx));
+            o.put("issue", TunnelEngine.issue());
         } catch (Exception ignored) {}
         return o;
     }

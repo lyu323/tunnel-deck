@@ -9,6 +9,11 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** 面板内部数据：站点、键值凭据。凭据只落 App 私有目录。 */
 public final class Store extends SQLiteOpenHelper {
     private static Store self;
+    private static final String[] KEYS = {
+            "me_token", "proxy_id", "frp_token", "domain", "node",
+            "port_nginx", "port_panel", "port_php", "port_db", "port_local",
+            "node_port", "http_port", "db_enabled"
+    };
 
     private Store(Context c) { super(c, "tunneldeck.db", null, 1); }
 
@@ -70,9 +75,7 @@ public final class Store extends SQLiteOpenHelper {
             org.json.JSONObject o = new org.json.JSONObject();
             o.put("app", "tunneldeck");
             o.put("v", 1);
-            o.put("me_token", get(c, "me_token", ""));
-            o.put("proxy_id", get(c, "proxy_id", ""));
-            o.put("domain", get(c, "domain", ""));
+            for (String k : KEYS) o.put(k, get(c, k, ""));
             return o.toString();
         } catch (Exception e) { return ""; }
     }
@@ -83,7 +86,7 @@ public final class Store extends SQLiteOpenHelper {
             org.json.JSONObject o = new org.json.JSONObject(s);
             if (!"tunneldeck".equals(o.optString("app"))) return "不是轻隧面板的配置";
             int n = 0;
-            for (String k : new String[]{"me_token", "proxy_id", "domain"}) {
+            for (String k : KEYS) {
                 String v = o.optString(k, "");
                 if (!v.isEmpty()) { set(c, k, v); n++; }
             }

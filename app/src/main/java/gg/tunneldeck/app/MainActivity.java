@@ -145,21 +145,14 @@ public class MainActivity extends Activity {
         TextView dot = text("\u25CF", 12, GREEN, true);
         dot.setPadding(0, 0, dp(8), 0);
         row.addView(dot);
-        tvBanner = text("等待启动…", 11, 0xFF2C4A3E, true);
+        tvBanner = text("○ 未运行", 13, 0xFF2C4A3E, true);
         tvBanner.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(tvBanner);
-        TextView live = text("实时", 10, GREEN, true);
-        live.setPadding(dp(9), dp(4), dp(9), dp(4));
-        GradientDrawable lp = new GradientDrawable();
-        lp.setCornerRadius(dp(20));
-        lp.setColor(0xFFE7F7F0);
-        live.setBackground(lp);
-        row.addView(live);
         c.addView(row);
 
-        tvDiag = text("", 10, 0xFFC0392B, false);
+        tvDiag = text("", 11, 0xFFC0632B, true);
         tvDiag.setPadding(0, dp(5), 0, 0);
-        tvDiag.setMaxLines(2);
+        tvDiag.setSingleLine(true);
         tvDiag.setEllipsize(android.text.TextUtils.TruncateAt.END);
         c.addView(tvDiag);
         return c;
@@ -175,18 +168,15 @@ public class MainActivity extends Activity {
         bg.setColor(on ? 0xFFF0FAF6 : 0xFFFFF6EC);
         bg.setStroke(1, on ? 0xFFCDEBDD : 0xFFF3DCC0);
         bannerBox.setBackground(bg);
-        String begin = s.optString("clock", "—");
         String up = s.optString("uptime", "—");
-        tvBanner.setText(on
-                ? "开始 " + begin + "   ·   已运行 " + up + "   ·   访问 " + s.optString("hits", "0") + " 次"
-                : "面板未运行 · 点「启动全部」拉起本地服务与隧道");
+        tvBanner.setText(on ? "● 运行中 · " + up : "○ 未运行");
 
-        String log = LogBus.lastProblem(this);
-        if (log.isEmpty()) {
+        String problem = s.optString("issue", "");
+        if (problem.isEmpty()) {
             tvDiag.setVisibility(View.GONE);
         } else {
             tvDiag.setVisibility(View.VISIBLE);
-            tvDiag.setText("\u26A0 " + log);
+            tvDiag.setText("\u26A0 " + (problem.length() > 40 ? problem.substring(0, 40) : problem));
         }
     }
 
@@ -280,8 +270,7 @@ public class MainActivity extends Activity {
         current = idx;
         syncNav(idx);
         content.removeAllViews();
-        content.addView(sectionTitle(NAV_ICON[idx] + "  " + NAV[idx],
-                "本机服务 + 隧道，所有数据均为真值"));
+        content.addView(sectionTitle(NAV_ICON[idx] + "  " + NAV[idx]));
         JSONObject s = CoreService.snapshot();
         switch (idx) {
             case 0: home(s); break;
@@ -308,23 +297,14 @@ public class MainActivity extends Activity {
                         () -> act(CoreService.ACTION_START_ALL),
                         () -> act(CoreService.ACTION_STOP_ALL),
                         () -> openPanel(),
-                        () -> copy("http://127.0.0.1:" + WebPanel.PORT + "/__bt/")
+                        () -> copy("http://127.0.0.1:" + WebPanel.port(this) + "/__bt/")
                 }));
-        content.addView(card("三步上手",
-                "① 点「启动全部」拉起本机服务与面板  →  ② 到「隧道」页粘贴 ME Frp 访问密钥、填隧道 ID  →  ③ 点「打开面板」查看 Web 控制台。\n" +
-                "状态横幅与日志页会直接给出失败原因和建议，不会静默无响应。",
-                "\u2726", "#17A673"));
         content.addView(rowsCard("运行明细", new String[][]{
-                {"开始时刻", s.optString("clock", "—")},
-                {"已运行时长", s.optString("uptime", "—")},
                 {"公网链路", s.optString("link", "未探测")},
                 {"官方状态", s.optString("official", "未同步")},
-                {"本机端口", s.optString("ports", "8080 / 8090 / 9000 / 3306")}
+                {"节点", s.optString("node", "—")},
+                {"本机端口", s.optString("ports", "—")}
         }, "\u2630", "#2E8BD6"));
-        content.addView(card("这是什么",
-                "无 root 的安卓「隧道运维面板」：把本机高位端口上的服务，通过 frpc 内核映射到公网。\n" +
-                "可执行文件随 APK 装进 nativeLibraryDir（绕过 Android 10+ 的 W^X 限制），全部绑高位端口，不碰系统目录。",
-                "\u25C9", "#17A673"));
     }
 
     private void sites(JSONObject s) {
@@ -336,17 +316,12 @@ public class MainActivity extends Activity {
                         () -> act(CoreService.ACTION_BIND_ALL)
                 }));
         content.addView(rowsCard("站点与端口", new String[][]{
-                {"Nginx 静态 / 反代", "127.0.0.1:8080"},
-                {"面板 Web /__bt/", "127.0.0.1:8090"},
-                {"PHP FastCGI", "127.0.0.1:9000"},
-                {"MariaDB", "127.0.0.1:3306"},
-                {"网页根目录", "filesDir/www"},
-                {"Nginx 状态", s.optString("nginx", "停止")},
-                {"本地站点数", s.optString("sites", "0")}
+                {"Nginx", "127.0.0.1:" + Ports.nginx(this)},
+                {"面板 /__bt/", "127.0.0.1:" + Ports.panel(this)},
+                {"PHP FastCGI", "127.0.0.1:" + Ports.php(this)},
+                {"MariaDB", "127.0.0.1:" + Ports.db(this)},
+                {"Nginx 状态", s.optString("nginx", "停止")}
         }, "\u25A6", "#2E8BD6"));
-        content.addView(card("公网入口",
-                "隧道把公网域名的请求转发到本机 8080，由 Nginx 决定交给静态目录还是 PHP-FastCGI。面板 8090 只对本机/局域网开放。",
-                "\u21C4", "#E58A2B"));
     }
 
     private void tunnels(JSONObject s) {
@@ -358,24 +333,16 @@ public class MainActivity extends Activity {
                         () -> act(CoreService.ACTION_RECHECK)
                 }));
         content.addView(rowsCard("隧道引擎", new String[][]{
-                {"内核", "libfrpc.so（nativeLibraryDir）"},
-                {"配置", "filesDir/tunnel/frpc.toml"},
-                {"本地地址", "127.0.0.1:8080"},
-                {"进程状态", s.optString("tunnel", "未运行")},
-                {"官方面板", s.optString("official", "未同步")},
-                {"链路探活", s.optString("link", "未探测")},
-                {"当前域名", s.optString("domain", "未配置")}
+                {"状态", s.optString("tunnel", "未运行")},
+                {"节点", s.optString("node", "—")},
+                {"本地地址", s.optString("local", "—")},
+                {"域名", s.optString("domain", "未配置")},
+                {"链路", s.optString("link", "未探测")}
         }, "\u21C4", "#E58A2B"));
-        content.addView(inputCard("ME Frp 访问密钥",
-                "保存后自动拉取官方配置并启动隧道", "Bearer Token",
-                v -> {
-                    Store.set(this, "me_token", v);
-                    act(CoreService.ACTION_PULL_CONFIG);
-                    toast("已保存密钥，正在拉取官方配置…");
-                }));
-        content.addView(inputCard("隧道 ID",
-                "对应官方 /auth/proxy/config 的 proxyId", "例如 377044",
-                v -> { Store.set(this, "proxy_id", v); toast("已保存隧道 ID，点「拉配置」生效"); }));
+        content.addView(inputCard("ME Frp 访问密钥", "Bearer Token", "粘贴访问密钥",
+                v -> { Store.set(this, "me_token", v); act(CoreService.ACTION_PULL_CONFIG); }));
+        content.addView(inputCard("隧道 ID", "留空自动选择", "例如 212522",
+                v -> { Store.set(this, "proxy_id", v); toast("已保存"); }));
     }
 
     private void files(JSONObject s) {
@@ -385,10 +352,9 @@ public class MainActivity extends Activity {
                         () -> { WebPanel.clearFiles(this); toast("已清空"); render(current); },
                         () -> openPath("/file/")
                 }));
-        content.addView(rowsCard("文件（只读下载）", new String[][]{
-                {"可下载文件", s.optString("files", "0")},
-                {"上传接口", "不提供（GET/HEAD 外一律 405）"},
-                {"路径校验", "已开启（防穿越）"}
+        content.addView(rowsCard("只读下载", new String[][]{
+                {"文件数", s.optString("files", "0")},
+                {"目录", "filesDir/share"}
         }, "\u2637", "#8B62D6"));
     }
 
@@ -401,14 +367,9 @@ public class MainActivity extends Activity {
         }));
         content.addView(rowsCard("实时明细", new String[][]{
                 {"面板", s.optString("panel", "停止")},
-                {"开始时刻", s.optString("clock", "—")},
-                {"公网链路", s.optString("link", "未探测")},
-                {"运行时长", s.optString("uptime", "—")},
-                {"访问次数", s.optString("hits", "0")}
+                {"链路", s.optString("link", "未探测")},
+                {"访问", s.optString("hits", "0")}
         }, "\u25B1", "#17A673"));
-        content.addView(card("数据来源",
-                "全部来自本机真实状态：进程存活、裸 Socket 探活、内核输出与官方 API 回查，没有占位值。",
-                "\u2630", "#2E8BD6"));
     }
 
     private void logs() {
@@ -455,7 +416,7 @@ public class MainActivity extends Activity {
         termOut.setPadding(0, dp(10), 0, 0);
         termOut.setLineSpacing(dp(2), 1f);
         ok.setOnClickListener(v -> {
-            String r = TunnelEngine.whitelist(et.getText().toString().trim(), CoreService.snapshot());
+            String r = TunnelEngine.whitelist(this, et.getText().toString().trim(), CoreService.snapshot());
             termOut.setText(r);
         });
         box.addView(ok);
@@ -464,31 +425,109 @@ public class MainActivity extends Activity {
     }
 
     private void settings() {
-        content.addView(rowsCard("版本与环境", new String[][]{
-                {"版本", "1.2.0"}, {"min / target", "26 / 35"},
-                {"签名证书", certFingerprint()},
-                {"页面对齐", "16KB（zipalign -P 16）"},
-                {"执行策略", "nativeLibraryDir / PIE / W^X 合规"},
-                {"明文 HTTP", "仅环回与局域网"},
-                {"凭据", "仅存 App 私有目录"}
+        content.addView(portsCard());
+        content.addView(rowsCard("关于", new String[][]{
+                {"版本", "1.3.0"},
+                {"签名证书", certFingerprint()}
         }, "\u2699", "#8B62D6"));
-        content.addView(actions(new String[]{"\u21E7 导出配置", "\u21E9 导入配置", "\u26A1 电池白名单"},
+        content.addView(actions(new String[]{"\u21E7 导出", "\u21E9 导入", "\u26A1 电池", "\u2699 厂商", "\u263A 通知"},
                 new Runnable[]{
-                        () -> { copy(Store.exportConfig(this)); toast("配置已复制（含密钥，别外发）"); },
+                        () -> { copy(Store.exportConfig(this)); toast("已复制配置"); },
                         () -> importConfig(),
-                        () -> act(CoreService.ACTION_BATTERY)
+                        () -> act(CoreService.ACTION_BATTERY),
+                        () -> act(CoreService.ACTION_ROM_SETTINGS),
+                        () -> act(CoreService.ACTION_NOTIF_SETTINGS)
                 }));
-        content.addView(actions(new String[]{"\u2699 厂商设置", "\u263A 通知设置", "\u21BB 刷新"},
-                new Runnable[]{ () -> act(CoreService.ACTION_ROM_SETTINGS),
-                        () -> act(CoreService.ACTION_NOTIF_SETTINGS),
-                        () -> render(current) }));
-        content.addView(card("升级与签名",
-                "本版起所有构建共用同一张签名证书，后续版本可直接覆盖安装，不会再出现「软件包与现有软件包存在冲突」。\n" +
-                "若你装过 v1.0.0 / v1.1.0（当时 CI 每次随机生成证书），需先卸载一次旧版：建议先在上方「导出配置」备份，装好后再「导入配置」。",
-                "\u2714", "#17A673"));
-        content.addView(card("边界",
-                "关机、进程被杀或隧道掉线会导致公网入口中断；国产 ROM 的深度清理建议手动加白名单。",
-                "\u26A0", "#E58A2B"));
+    }
+
+    /** 端口与连接参数：全部可自定义，保存后重启服务栈与隧道生效。 */
+    private View portsCard() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout g1 = new LinearLayout(this);
+        g1.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText eNginx = numField("Nginx", Ports.nginx(this));
+        final EditText ePanel = numField("面板", Ports.panel(this));
+        g1.addView(eNginx.first); g1.addView(ePanel.first);
+        box.addView(g1, lp(-1, -2));
+
+        LinearLayout g2 = new LinearLayout(this);
+        g2.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText ePhp = numField("PHP", Ports.php(this));
+        final EditText eDb = numField("数据库", Ports.db(this));
+        g2.addView(ePhp.first); g2.addView(eDb.first);
+        box.addView(g2, lp(-1, -2, 0, dp(8), 0, 0));
+
+        LinearLayout g3 = new LinearLayout(this);
+        g3.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText eLocal = numField("隧道目标", Ports.local(this));
+        final EditText eNodePort = numField("节点端口", Ports.nodePort(this));
+        g3.addView(eLocal.first); g3.addView(eNodePort.first);
+        box.addView(g3, lp(-1, -2, 0, dp(8), 0, 0));
+
+        LinearLayout g4 = new LinearLayout(this);
+        g4.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText eHttp = numField("公网 HTTP 端口", Ports.httpPort(this));
+        g4.addView(eHttp.first);
+        box.addView(g4, lp(-1, -2, 0, dp(8), 0, 0));
+
+        final EditText eNode = textField("节点地址", Ports.node(this));
+        box.addView(eNode.first, lp(-1, -2, 0, dp(8), 0, 0));
+        final EditText eDomain = textField("公网域名", Ports.domain(this));
+        box.addView(eDomain.first, lp(-1, -2, 0, dp(8), 0, dp(10)));
+
+        Button save = button("保存并重启", true);
+        save.setOnClickListener(v -> {
+            String e = Ports.set(this, "port_nginx", eNginx.second);
+            if (e == null) e = Ports.set(this, "port_panel", ePanel.second);
+            if (e == null) e = Ports.set(this, "port_php", ePhp.second);
+            if (e == null) e = Ports.set(this, "port_db", eDb.second);
+            if (e == null) e = Ports.set(this, "port_local", eLocal.second);
+            if (e == null) e = Ports.set(this, "node_port", eNodePort.second);
+            if (e == null) e = Ports.set(this, "http_port", eHttp.second);
+            if (e != null) { toast("端口填错了：" + e); return; }
+            Store.set(this, "node", eNode.second);
+            Store.set(this, "domain", eDomain.second);
+            act(CoreService.ACTION_STOP_ALL);
+            ui.postDelayed(() -> {
+                act(CoreService.ACTION_START_ALL);
+                act(CoreService.ACTION_PULL_CONFIG);
+                render(current);
+            }, 900);
+            toast("已保存，正在按新端口重启");
+        });
+        box.addView(save);
+        return wrapCard(box, "端口与连接", "\u2699", "#8B62D6");
+    }
+
+    /** 返回 {包装 View, EditText}，用 first()/second() 语义见 Pair。 */
+    private android.util.Pair<LinearLayout, EditText> numField(String label, int val) {
+        return field(label, String.valueOf(val), InputType.TYPE_CLASS_NUMBER);
+    }
+    private android.util.Pair<LinearLayout, EditText> textField(String label, String val) {
+        return field(label, val, InputType.TYPE_CLASS_TEXT);
+    }
+    private android.util.Pair<LinearLayout, EditText> field(String label, String val, int type) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.addView(text(label, 10, MUTED, false));
+        EditText et = new EditText(this);
+        et.setText(val);
+        et.setSingleLine(true);
+        et.setTextSize(12);
+        et.setInputType(type);
+        et.setPadding(dp(9), dp(7), dp(9), dp(7));
+        GradientDrawable eg = new GradientDrawable();
+        eg.setCornerRadius(dp(10));
+        eg.setColor(0xFFF6F9FB);
+        eg.setStroke(1, LINE);
+        et.setBackground(eg);
+        b.addView(et, lp(-1, -2, 0, dp(3), 0, 0));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
+        p.setMargins(0, 0, dp(8), 0);
+        b.setLayoutParams(p);
+        return new android.util.Pair<>(b, et);
     }
 
     /** 本机签名证书指纹，方便核对是否同一张证书。 */
@@ -518,7 +557,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- UI 组件 ----------------
-    private View sectionTitle(String title, String sub) {
+    private View sectionTitle(String title) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setPadding(dp(2), dp(8), dp(2), dp(10));
@@ -530,9 +569,6 @@ public class MainActivity extends Activity {
         accent.setBackground(ag);
         b.addView(accent, lp(dp(28), dp(3), 0, 0, 0, dp(7)));
         b.addView(text(title, 19, Color.parseColor("#1F2D36"), true));
-        TextView s = text(sub, 11, Color.parseColor("#8A99A5"), false);
-        s.setPadding(0, dp(3), 0, 0);
-        b.addView(s);
         return b;
     }
 

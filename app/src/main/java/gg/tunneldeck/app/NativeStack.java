@@ -40,12 +40,13 @@ public final class NativeStack {
     private static String base(Context c) { return c.getFilesDir().getAbsolutePath(); }
 
     public static synchronized void start(Context c) {
+        int pNginx = Ports.nginx(c), pPhp = Ports.php(c), pDb = Ports.db(c), pPanel = Ports.panel(c);
         File www = new File(c.getFilesDir(), "www");
         if (!www.exists()) www.mkdirs();
         File idx = new File(www, "index.html");
         if (!idx.exists()) {
             write(idx, "<!doctype html><meta charset=utf-8><title>轻隧面板</title>" +
-                    "<h1>轻隧面板 · Nginx 已就绪</h1><p>本机 127.0.0.1:8080，公网入口由隧道提供。</p>");
+                    "<h1>轻隧面板 · Nginx 已就绪</h1><p>本机 127.0.0.1:" + pNginx + "，公网入口由隧道提供。</p>");
         }
         File run = new File(c.getFilesDir(), "stack/run");
         if (!run.exists()) run.mkdirs();
@@ -62,17 +63,17 @@ public final class NativeStack {
                     "  proxy_temp_path " + base(c) + "/stack/run/proxy;\n" +
                     "  fastcgi_temp_path " + base(c) + "/stack/run/fcgi;\n" +
                     "  server {\n" +
-                    "    listen 127.0.0.1:8080;\n" +
+                    "    listen 127.0.0.1:" + pNginx + ";\n" +
                     "    server_name localhost;\n" +
                     "    root " + www.getAbsolutePath() + ";\n" +
                     "    index index.html index.php;\n" +
                     "    location / { try_files $uri $uri/ =404; }\n" +
                     "    location ~ \\.php$ {\n" +
-                    "      fastcgi_pass 127.0.0.1:9000;\n" +
+                    "      fastcgi_pass 127.0.0.1:" + pPhp + ";\n" +
                     "      include fastcgi_params;\n" +
                     "      fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n" +
                     "    }\n" +
-                    "    location /__panel/ { proxy_pass http://127.0.0.1:8090/; }\n" +
+                    "    location /__panel/ { proxy_pass http://127.0.0.1:" + pPanel + "/; }\n" +
                     "  }\n}\n";
             File nc = conf(c, "nginx.conf", cfg);
             write(new File(c.getFilesDir(), "stack/mime.types"),
@@ -103,34 +104,41 @@ public final class NativeStack {
 
         File php = so(c, "libphpcgi.so");
         if (php != null) {
-            spawn(c, "php", php, "-b", "127.0.0.1:9000", "-c", base(c) + "/stack");
+            spawn(c, "php", php, "-b", "127.0.0.1:" + pPhp, "-c", base(c) + "/stack");
         } else {
             STATUS.put("php", "未内置");
         }
 
+        // 数据目录未初始化时硬启动 mariadbd 必然立刻退出，probe 又会把整个栈重启一遍，
+        // 造成「db 进程已退出」刷屏。改为：未初始化 → 不启动、不参与探活，状态明确。
         File db = so(c, "libmariadbd.so");
-        if (db != null) {
+        if (db == null) {
+            STATUS.put("db", "未内置");
+        } else if (!"1".equals(Store.get(c, "db_enabled", "0"))) {
+            STATUS.put("db", "未启用");
+        } else {
             File data = new File(c.getFilesDir(), "stack/db");
             if (!data.exists()) data.mkdirs();
             if (!new File(data, "mysql").exists()) {
-                LogBus.reason(c, "栈", "MariaDB 数据目录未初始化（缺少 mysql/ 系统库）",
-                        "首次启动需初始化数据目录；本机无 root 环境下该组件可能不可用");
+                STATUS.put("db", "待初始化");
+                LogBus.w(c, "栈", "db 数据目录未初始化，已跳过启动（不参与探活）");
+            } else {
+                spawn(c, "db", db,
+                        "--datadir=" + data.getAbsolutePath(),
+                        "--socket=" + base(c) + "/stack/run/mysql.sock",
+                        "--port=" + pDb,
+                        "--bind-address=127.0.0.1",
+                        "--pid-file=" + base(c) + "/stack/run/mariadb.pid",
+                        "--skip-networking=0",
+                        "--user=root");
             }
-            spawn(c, "db", db,
-                    "--datadir=" + data.getAbsolutePath(),
-                    "--socket=" + base(c) + "/stack/run/mysql.sock",
-                    "--port=3306",
-                    "--bind-address=127.0.0.1",
-                    "--pid-file=" + base(c) + "/stack/run/mariadb.pid",
-                    "--skip-networking=0",
-                    "--user=root");
-        } else {
-            STATUS.put("db", "未内置");
         }
         LogBus.i(c, "栈", "本地服务栈启动请求完成");
     }
 
     private static void spawn(Context c, String key, File bin, String... args) {
+        Process old = PROCS.get(key);
+        if (old != null) { try { if (old.isAlive()) return; } catch (Exception ignored) {} }
         try {
             ProcessBuilder pb = new ProcessBuilder();
             java.util.List<String> cmd = new java.util.ArrayList<>();
@@ -178,17 +186,17 @@ public final class NativeStack {
     }
 
     public static synchronized void probe(Context c) {
-        if (restarts > 9) return;
+        if (restarts > 3) return;
         for (String k : new String[]{"nginx", "php", "db"}) {
             Process p = PROCS.get(k);
             if (p == null) continue;
             boolean dead;
             try { dead = !p.isAlive(); } catch (Exception e) { dead = true; }
             if (dead) {
-                STATUS.put(k, "已退出");
-                LogBus.w(c, "栈", k + " 进程退出，重新拉起");
                 PROCS.remove(k);
+                STATUS.put(k, "已退出");
                 restarts++;
+                LogBus.w(c, "栈", k + " 异常退出，自动重拉（" + restarts + "/4）");
                 start(c);
                 return;
             }

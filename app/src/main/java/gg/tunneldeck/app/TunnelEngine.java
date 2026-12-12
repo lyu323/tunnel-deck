@@ -16,13 +16,20 @@ import java.net.URL;
 public final class TunnelEngine {
 
     private static final String API = "https://api.mefrp.com/api/";
-    private static final String UA = "TunnelDeck/1.0.0 (contact: github.com/tvvocold)";
+    private static final String UA = "TunnelDeck/1.3.0 (contact: github.com/tvvocold)";
 
     private static volatile Process proc;
     private static volatile String status = "未运行";
+    private static volatile String issue = "";       // 一句中文原因，供状态条展示
     private static volatile String domain = "";
+    private static volatile String node = "";
+    private static volatile boolean blocked = false; // 被服务端拒绝后不自动重启
+    private static volatile int autoRestart = 0;
 
     private TunnelEngine() {}
+
+    public static String issue() { return issue; }
+    public static String node() { return node; }
 
     private static File bin(Context c) {
         File f = new File(c.getApplicationInfo().nativeLibraryDir, "libfrpc.so");
@@ -35,122 +42,233 @@ public final class TunnelEngine {
         return new File(d, "frpc.toml");
     }
 
+    /** 无官方配置时的兜底：全部来自可自定义参数。 */
     private static String defaultToml(Context c) {
-        return "serverAddr = \"" + Store.get(c, "node", "frp.mefrp.com") + "\"\n" +
-                "serverPort = 7000\n" +
+        return "serverAddr = \"" + Ports.node(c) + "\"\n" +
+                "serverPort = " + Ports.nodePort(c) + "\n" +
                 "auth.method = \"token\"\n" +
-                "auth.token = \"" + Store.get(c, "frp_token", "") + "\"\n" +
+                "auth.token = \"" + Ports.frpToken(c) + "\"\n" +
                 "[[proxies]]\n" +
                 "name = \"tunneldeck-http\"\n" +
                 "type = \"http\"\n" +
                 "localIP = \"127.0.0.1\"\n" +
-                "localPort = 8080\n" +
-                "customDomains = [\"" + Store.get(c, "domain", "") + "\"]\n";
+                "localPort = " + Ports.local(c) + "\n" +
+                "customDomains = [\"" + Ports.domain(c) + "\"]\n";
     }
 
     public static synchronized void start(Context c) {
         File b = bin(c);
         if (b == null) {
-            status = "无内核";
-            LogBus.reason(c, "隧道", "未找到 libfrpc.so",
-                    "把 frpc 交叉编译产物放进 app/src/main/jniLibs/<abi>/ 后重打包");
+            status = "无内核"; issue = "缺少 frpc 内核";
+            LogBus.w(c, "隧道", issue);
             return;
         }
         File f = cfg(c);
         if (!f.exists() || f.length() < 20) writeConf(c, defaultToml(c));
-        if (Store.get(c, "me_token", "").isEmpty()) {
-            LogBus.reason(c, "隧道", "尚未保存 ME Frp 访问密钥，兜底配置里的 token 为空",
-                    "到「隧道」页粘贴访问密钥并填写隧道 ID，再点「拉配置」");
-        }
+        stopProc();
+        blocked = false;
+        issue = "";
         try {
             ProcessBuilder pb = new ProcessBuilder(b.getAbsolutePath(), "-c", f.getAbsolutePath());
             pb.environment().put("LD_LIBRARY_PATH", c.getApplicationInfo().nativeLibraryDir);
             pb.redirectErrorStream(true);
             proc = pb.start();
-            status = "运行中";
-            LogBus.i(c, "隧道", "已启动 · 配置 " + f.getName() + " · 本地 127.0.0.1:8080");
+            status = "连接中";
+            node = Ports.node(c);
+            LogBus.i(c, "隧道", "启动 · 节点 " + node + " · 本地 " + Ports.localAddress(c));
             pump(c, proc);
         } catch (Exception e) {
-            status = "启动失败";
-            LogBus.reason(c, "隧道", e.getMessage(), "检查内核 ABI、PIE 与配置格式（toml/ini）");
+            status = "启动失败"; issue = shortReason(e.getMessage());
+            LogBus.w(c, "隧道", "启动失败：" + issue);
         }
     }
 
+    /** 解析内核输出，把「进程活着」和「隧道真的在线」分开。 */
     private static void pump(Context c, Process p) {
         new Thread(() -> {
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line;
                 int n = 0;
-                while ((line = r.readLine()) != null && n++ < 500) {
-                    String s = line.length() > 220 ? line.substring(0, 220) : line;
-                    if (s.toLowerCase().contains("error") || s.toLowerCase().contains("fail")) {
-                        LogBus.reason(c, "内核", s, "核对节点地址、token、域名与本地端口");
-                    } else {
-                        LogBus.i(c, "内核", s);
+                while ((line = r.readLine()) != null && n++ < 600) {
+                    String s = clean(line);
+                    String low = s.toLowerCase();
+                    if (low.contains("start error")) {
+                        String why = s.substring(low.indexOf("start error") + 11).replaceAll("^[:：\\s]+", "");
+                        status = "启动被拒";
+                        issue = translate(why);
+                        blocked = true;
+                        LogBus.w(c, "隧道", issue);
+                        stopProc();
+                        return;
+                    } else if (low.contains("login to server failed") || low.contains("connect to server")) {
+                        status = "节点失败";
+                        issue = translate(s);
+                        blocked = true;
+                        LogBus.w(c, "隧道", issue);
+                        stopProc();
+                        return;
+                    } else if (low.contains("start success") || low.contains("proxy started")) {
+                        status = "在线"; issue = ""; autoRestart = 0;
+                        LogBus.i(c, "隧道", "隧道已在线");
+                    } else if (low.contains("login to server succeeded")) {
+                        if ("连接中".equals(status)) status = "已连节点";
+                    } else if (n < 12 && !s.trim().isEmpty()) {
+                        LogBus.i(c, "内核", s.length() > 160 ? s.substring(0, 160) : s);
                     }
                 }
             } catch (Exception ignored) {}
-            LogBus.w(c, "隧道", "内核进程退出");
+            if (!blocked && proc == p) {
+                status = "已退出";
+                if (issue.isEmpty()) issue = "内核意外退出";
+                LogBus.w(c, "隧道", issue);
+            }
         }, "frpc-log").start();
     }
 
-    public static synchronized void stop(Context c) {
+    private static void stopProc() {
         if (proc != null) { try { proc.destroy(); } catch (Exception ignored) {} proc = null; }
-        status = "已停止";
-        LogBus.i(c, "隧道", "已停止隧道");
+    }
+
+    /** 去掉 ANSI 颜色码，翻译常见英文原因为短中文。 */
+    private static String clean(String s) {
+        return s.replaceAll("\u001B\\[[0-9;]*m", "")
+                .replaceAll("\\[[0-9;]*m", "").trim();
+    }
+    private static String shortReason(String s) {
+        if (s == null) return "未知错误";
+        String c = clean(s);
+        return c.length() > 60 ? c.substring(0, 60) : c;
+    }
+    private static String translate(String s) {
+        String low = s.toLowerCase();
+        if (low.contains("已在") || low.contains("already") || low.contains("exist") ||
+            low.contains("其他客户端") || low.contains("another client"))
+            return "隧道已在别的客户端运行，先停掉那边再启动";
+        if (low.contains("封禁") || low.contains("banned") || low.contains("disabled"))
+            return "隧道被禁用或封禁，请到官方面板查看";
+        if (low.contains("域名") || low.contains("domain") || low.contains("vhost"))
+            return "域名未命中或被占用，核对官方面板域名";
+        if (low.contains("auth") || low.contains("token") || low.contains("login") || low.contains("密钥"))
+            return "节点鉴权失败，检查密钥与节点地址";
+        if (low.contains("timeout") || low.contains("refused") || low.contains("no such host"))
+            return "连不上节点，检查网络与节点端口";
+        String c = clean(s);
+        return c.isEmpty() ? "启动被节点拒绝" : (c.length() > 46 ? c.substring(0, 46) : c);
+    }
+
+    public static synchronized void stop(Context c) {
+        blocked = true;
+        stopProc();
+        status = "已停止"; issue = "";
+        LogBus.i(c, "隧道", "已停止");
     }
 
     public static synchronized void probe(Context c) {
+        if (blocked) return;
         if (proc == null) return;
         boolean alive;
         try { alive = proc.isAlive(); } catch (Exception e) { alive = false; }
-        if (!alive) {
-            status = "已退出";
-            LogBus.w(c, "隧道", "内核退出，自动重新拉起");
+        if (!alive && autoRestart < 3) {
+            autoRestart++;
+            status = "重连中";
+            LogBus.w(c, "隧道", "内核退出，自动重连（" + autoRestart + "/3）");
             start(c);
         }
     }
 
     public static String status() { return status; }
 
-    /** 从 ME Frp 官方 API 拉取当前隧道的启动配置（TOML）。 */
+    /** 官方 /auth/proxy/list 里自动挑一条隧道，省得手填 ID。 */
+    private static String pickProxyId(Context c, String token) {
+        try {
+            String r = get(c, "auth/proxy/list", token);
+            org.json.JSONObject o = new org.json.JSONObject(r);
+            org.json.JSONObject data = o.optJSONObject("data");
+            if (data == null) return "";
+            org.json.JSONArray arr = data.optJSONArray("proxies");
+            if (arr == null || arr.length() == 0) return "";
+            org.json.JSONObject pick = null;
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject p = arr.optJSONObject(i);
+                if (p == null) continue;
+                if (pick == null || p.optBoolean("isOnline")) pick = p;
+                if (p.optBoolean("isOnline")) break;
+            }
+            if (pick == null) return "";
+            String id = String.valueOf(pick.opt("proxyId"));
+            String d = pick.optString("domain", "");
+            if (d.isEmpty()) d = pick.optString("subdomain", "");
+            if (!d.isEmpty()) { domain = d; Store.set(c, "domain", d); }
+            return id;
+        } catch (Exception e) { return ""; }
+    }
+
+    /** 从 ME Frp 官方 API 拉取当前隧道的启动配置（TOML），并按本机端口覆盖。 */
     public static synchronized void pullOfficial(Context c) {
-        String token = Store.get(c, "me_token", "");
+        final String token = Store.get(c, "me_token", "");
         if (token.isEmpty()) {
             CoreService.setOfficial("未登录");
-            LogBus.reason(c, "官方", "缺少访问密钥", "在「隧道」页粘贴 ME Frp 访问密钥");
+            issue = "未填写访问密钥";
+            LogBus.w(c, "官方", issue);
             return;
         }
         new Thread(() -> {
             try {
-                String body = "{\"proxyId\":" + Store.get(c, "proxy_id", "0") +
-                        ",\"format\":\"toml\"}";
+                String pid = Store.get(c, "proxy_id", "");
+                if (pid.isEmpty() || "0".equals(pid)) {
+                    pid = pickProxyId(c, token);
+                    if (!pid.isEmpty()) { Store.set(c, "proxy_id", pid); CoreService.setOfficial("已选隧道"); }
+                }
+                String body = "{\"proxyId\":" + (pid.isEmpty() ? "0" : pid) + ",\"format\":\"toml\"}";
                 String r = post(c, "auth/proxy/config", token, body);
                 org.json.JSONObject o = new org.json.JSONObject(r);
                 if (o.optInt("code", -1) == 200 && o.optJSONObject("data") != null) {
                     String conf = o.getJSONObject("data").optString("config", "");
                     if (conf.length() > 20) {
+                        conf = applyLocal(conf, c);
                         writeConf(c, conf);
-                        domain = firstDomain(conf);
-                        Store.set(c, "domain", domain);
-                        CoreService.setOfficial("配置已同步");
-                        LogBus.i(c, "官方", "配置已就绪 · 域名 " + (domain.isEmpty() ? "无" : domain));
+                        String d = Ports.domain(c);
+                        if (!d.isEmpty()) domain = d;
+                        node = parseServer(conf, c);
+                        CoreService.setOfficial("已同步");
+                        LogBus.i(c, "官方", "配置就绪 · 隧道 " + pid + " · 节点 " + node);
                         start(c);
                     } else {
                         CoreService.setOfficial("配置为空");
-                        LogBus.reason(c, "官方", "节点未返回配置内容", "检查隧道 ID 与节点状态");
+                        issue = "节点未返回配置";
+                        LogBus.w(c, "官方", issue);
                     }
                 } else {
-                    CoreService.setOfficial("官方拒绝");
-                    LogBus.reason(c, "官方", o.optString("message", "HTTP " + o.optInt("code", -1)),
-                            "确认访问密钥有效且未开启额外验证");
+                    CoreService.setOfficial("被拒绝");
+                    issue = "密钥无效或隧道 ID 不对";
+                    LogBus.w(c, "官方", issue + " · " + shortReason(o.optString("message", "")));
                 }
             } catch (Exception e) {
-                CoreService.setOfficial("同步失败");
-                LogBus.reason(c, "官方", String.valueOf(e.getMessage()),
-                        "检查网络、合规 User-Agent 与系统时间");
+                CoreService.setOfficial("失败");
+                issue = "连不上官方接口";
+                LogBus.w(c, "官方", issue + " · " + shortReason(e.getMessage()));
             }
         }, "official-pull").start();
+    }
+
+    /** 官方 TOML 按用户自定义的本机端口/节点参数覆盖，解决「不能自定义端口」。 */
+    private static String applyLocal(String toml, Context c) {
+        String s = toml;
+        s = s.replaceAll("(?m)^\\s*localPort\\s*=.*$", "localPort = " + Ports.local(c));
+        s = s.replaceAll("(?m)^\\s*localIP\\s*=.*$", "localIP = \"127.0.0.1\"");
+        if (!"frp.mefrp.com".equals(Ports.node(c)))
+            s = s.replaceAll("(?m)^\\s*serverAddr\\s*=.*$", "serverAddr = \"" + Ports.node(c) + "\"");
+        if (Ports.nodePort(c) != 7000)
+            s = s.replaceAll("(?m)^\\s*serverPort\\s*=.*$", "serverPort = " + Ports.nodePort(c));
+        if (!Ports.frpToken(c).isEmpty())
+            s = s.replaceAll("(?m)^\\s*token\\s*=.*$", "token = \"" + Ports.frpToken(c) + "\"");
+        return s;
+    }
+
+    private static String parseServer(String toml, Context c) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("serverAddr\\s*=\\s*\"([^\"]+)\"").matcher(toml);
+        return m.find() ? m.group(1) : Ports.node(c);
     }
 
     public static String recheck(Context c) {
@@ -159,23 +277,47 @@ public final class TunnelEngine {
         try {
             String r = get(c, "auth/proxy/list", token);
             org.json.JSONObject o = new org.json.JSONObject(r);
-            String s = o.optInt("code", -1) == 200 ? "已在线" : "同步失败";
+            String s = o.optInt("code", -1) == 200 ? "已在线" : "失败";
             CoreService.setOfficial(s);
-            LogBus.i(c, "官方", "回查隧道列表 · " + s);
             return s;
-        } catch (Exception e) { return "回查失败"; }
+        } catch (Exception e) { return "失败"; }
     }
 
-    /** 裸 Socket 手写 HTTP/1.1，绕开 targetSdk 35 的明文策略做真实探活。 */
+    /** 裸 Socket 手写 HTTP/1.1：区分「本机没起」「隧道离线」「域名不对」。 */
     public static String linkProbe(Context c) {
-        String d = Store.get(c, "domain", domain);
-        if (d.isEmpty()) return "未配置域名";
+        String d = Ports.domain(c);
+        if (d.isEmpty()) return "未设域名";
         if (d.contains("://")) d = d.substring(d.indexOf("://") + 3);
         if (d.contains("/")) d = d.substring(0, d.indexOf("/"));
+
+        // 先探本机服务：本机都没起，公网必然 503
+        if (!localAlive(c)) return "本机服务未响应";
+
+        int[] ports = {Ports.httpPort(c), 443, 80};
+        String last = "探测超时";
+        for (int p : ports) {
+            if (p <= 0) continue;
+            String s = probeHost(c, d, p);
+            if (!"探测超时".equals(s)) { last = s; break; }
+            last = s;
+        }
+        return last;
+    }
+
+    private static boolean localAlive(Context c) {
         Socket s = new Socket();
         try {
-            s.connect(new InetSocketAddress(d, 80), 4000);
-            s.setSoTimeout(4000);
+            s.connect(new InetSocketAddress("127.0.0.1", Ports.local(c)), 1200);
+            return true;
+        } catch (Exception e) { return false; }
+        finally { try { s.close(); } catch (Exception ignored) {} }
+    }
+
+    private static String probeHost(Context c, String d, int p) {
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress(d, p), 3500);
+            s.setSoTimeout(3500);
             OutputStream os = s.getOutputStream();
             os.write(("GET /__panel/api/status HTTP/1.1\r\nHost: " + d +
                     "\r\nUser-Agent: " + UA + "\r\nConnection: close\r\n\r\n")
@@ -183,17 +325,18 @@ public final class TunnelEngine {
             os.flush();
             BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream()));
             String line = r.readLine();
+            if (line == null) return "无响应";
             String body = "";
             String l;
-            while ((l = r.readLine()) != null) {
+            int n = 0;
+            while ((l = r.readLine()) != null && n++ < 60) {
                 if (l.toLowerCase().contains("tunneldeck")) body = "命中本机";
                 if (l.length() > 400) break;
             }
-            if (line != null && line.contains("404")) {
-                LogBus.w(c, "链路", "节点返回 404 · vhost 未命中，检查 customDomains");
-                return "请求未命中本机";
-            }
-            return line == null ? "无响应" : ("可访问" + (body.isEmpty() ? "" : " · " + body));
+            if (line.contains(" 503")) return "隧道离线(503)";
+            if (line.contains(" 404")) return "域名未命中";
+            if (line.contains(" 200")) return "可访问" + (body.isEmpty() ? "" : " · " + body);
+            return line.replace("HTTP/1.1", "").trim();
         } catch (Exception e) {
             return "探测超时";
         } finally { try { s.close(); } catch (Exception ignored) {} }
@@ -202,18 +345,18 @@ public final class TunnelEngine {
     public static void bindAll(Context c) {
         int n = Store.siteCount(c);
         if (n == 0) {
-            long id = Store.addSite(c, "默认站点", 8080, "127.0.0.1", "tunneldeck-http");
-            LogBus.i(c, "绑定", "已创建默认站点 #" + id + " · 本地 127.0.0.1:8080");
+            Store.addSite(c, "默认站点", Ports.local(c), "127.0.0.1", "tunneldeck-http");
+            LogBus.i(c, "绑定", "已创建默认站点 · " + Ports.localAddress(c));
         } else {
-            LogBus.i(c, "绑定", "站点 " + n + " 个 · 批量绑定隧道 " + Store.get(c, "domain", "未配置域名"));
+            LogBus.i(c, "绑定", "站点 " + n + " 个");
         }
     }
 
-    public static String whitelist(String cmd, org.json.JSONObject s) {
+    public static String whitelist(Context ctx, String cmd, org.json.JSONObject s) {
         String c = cmd == null ? "" : cmd.trim().toLowerCase();
         switch (c) {
             case "status": case "help": return s.toString();
-            case "ports": return "8080 nginx / 8090 panel / 9000 php / 3306 db";
+            case "ports": return Ports.summary(ctx);
             case "nginx": return "Nginx " + NativeStack.status("nginx");
             case "tunnel": return "隧道 " + status;
             default: return "仅支持：status / ports / nginx / tunnel / help";
@@ -249,7 +392,6 @@ public final class TunnelEngine {
         String l;
         while ((l = r.readLine()) != null) b.append(l);
         r.close(); cn.disconnect();
-        // WAF 拦截页是 HTML，不当 JSON 解析
         String s = b.toString();
         if (s.trim().startsWith("<")) throw new Exception("被 CDN/WAF 拦截（UA 或频率）");
         return s;
@@ -257,12 +399,6 @@ public final class TunnelEngine {
 
     private static void writeConf(Context c, String s) {
         try (FileWriter w = new FileWriter(cfg(c), false)) { w.write(s); }
-        catch (Exception e) { LogBus.e(c, "隧道", "写配置失败：" + e.getMessage()); }
-    }
-
-    private static String firstDomain(String toml) {
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("customDomains\\s*=\\s*\\[\\s*\"([^\"]+)\"").matcher(toml);
-        return m.find() ? m.group(1) : "";
+        catch (Exception e) { LogBus.w(c, "隧道", "写配置失败"); }
     }
 }

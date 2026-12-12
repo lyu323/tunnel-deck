@@ -24,7 +24,7 @@ public class PanelActivity extends Activity {
         super.onCreate(b);
         String path = getIntent().getStringExtra(EXTRA_PATH);
         if (path == null || path.isEmpty()) path = "/__bt/";
-        url = "http://127.0.0.1:" + WebPanel.PORT + path;
+        url = "http://127.0.0.1:" + WebPanel.port(this) + path;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

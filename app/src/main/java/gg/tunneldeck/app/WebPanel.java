@@ -18,7 +18,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** 内置 HTTP 面板 + 只读文件服务。只接受 GET/HEAD，写方法一概 405。 */
 public final class WebPanel {
 
-    public static final int PORT = 8090;
+    public static final int PORT = 8090;          // 兜底默认，实际以 Ports.panel 为准
+    private static volatile int activePort = PORT;
+
+    /** 已实际绑定的端口；服务未起时回落到配置值。 */
+    public static int port(Context c) { return alive() ? activePort : Ports.panel(c); }
     private static volatile ServerSocket server;
     private static volatile Context app;
     private static final AtomicInteger HITS = new AtomicInteger();
@@ -35,13 +39,14 @@ public final class WebPanel {
     public static synchronized void start(Context c) {
         app = c.getApplicationContext();
         if (alive()) return;
+        int p = Ports.panel(c);
+        activePort = p;
         try {
-            server = new ServerSocket(PORT, 64, java.net.InetAddress.getByName("0.0.0.0"));
-            LogBus.i(c, "面板", "已启动 · 0.0.0.0:" + PORT + " · /__bt/");
+            server = new ServerSocket(p, 64, java.net.InetAddress.getByName("0.0.0.0"));
+            LogBus.i(c, "面板", "已启动 · 0.0.0.0:" + p + " · /__bt/");
             POOL.execute(() -> loop(c.getApplicationContext()));
         } catch (Exception e) {
-            LogBus.reason(c, "面板", "端口 " + PORT + " 启动失败：" + e.getMessage(),
-                    "检查端口占用或前台服务状态");
+            LogBus.w(c, "面板", "端口 " + p + " 被占用，可在「设置 → 端口」改后重启");
         }
     }
 

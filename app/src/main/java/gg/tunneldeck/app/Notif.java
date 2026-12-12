@@ -45,9 +45,10 @@ public final class Notif {
                 .setContentTitle("轻隧面板 · " + state)
                 .setContentText("开始 " + begin + " · 已运行 " + up)
                 .setStyle(new Notification.BigTextStyle().bigText(
-                        "开始 " + begin + "\n已运行 " + up + "\n访问 " + hits + " 次\n" +
-                        "本机 127.0.0.1:8080（Nginx） / :8090（面板）\n" +
-                        "公网入口由隧道内核提供"))
+                        "开始 " + begin + " · 已运行 " + up + "\n" +
+                        "本机 " + Ports.localAddress(c) + " · 面板 " + Ports.panel(c) + "\n" +
+                        "隧道 " + TunnelEngine.status() +
+                        (TunnelEngine.issue().isEmpty() ? "" : " · " + TunnelEngine.issue())))
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
