@@ -445,50 +445,40 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout g1 = new LinearLayout(this);
-        g1.setOrientation(LinearLayout.HORIZONTAL);
-        final EditText eNginx = numField("Nginx", Ports.nginx(this));
-        final EditText ePanel = numField("面板", Ports.panel(this));
-        g1.addView(eNginx.first); g1.addView(ePanel.first);
+        LinearLayout g1 = new LinearLayout(this); g1.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText eNginx = addNum(g1, "Nginx", Ports.nginx(this));
+        final EditText ePanel = addNum(g1, "面板", Ports.panel(this));
         box.addView(g1, lp(-1, -2));
 
-        LinearLayout g2 = new LinearLayout(this);
-        g2.setOrientation(LinearLayout.HORIZONTAL);
-        final EditText ePhp = numField("PHP", Ports.php(this));
-        final EditText eDb = numField("数据库", Ports.db(this));
-        g2.addView(ePhp.first); g2.addView(eDb.first);
+        LinearLayout g2 = new LinearLayout(this); g2.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText ePhp = addNum(g2, "PHP", Ports.php(this));
+        final EditText eDb = addNum(g2, "数据库", Ports.db(this));
         box.addView(g2, lp(-1, -2, 0, dp(8), 0, 0));
 
-        LinearLayout g3 = new LinearLayout(this);
-        g3.setOrientation(LinearLayout.HORIZONTAL);
-        final EditText eLocal = numField("隧道目标", Ports.local(this));
-        final EditText eNodePort = numField("节点端口", Ports.nodePort(this));
-        g3.addView(eLocal.first); g3.addView(eNodePort.first);
+        LinearLayout g3 = new LinearLayout(this); g3.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText eLocal = addNum(g3, "隧道目标", Ports.local(this));
+        final EditText eNodePort = addNum(g3, "节点端口", Ports.nodePort(this));
         box.addView(g3, lp(-1, -2, 0, dp(8), 0, 0));
 
-        LinearLayout g4 = new LinearLayout(this);
-        g4.setOrientation(LinearLayout.HORIZONTAL);
-        final EditText eHttp = numField("公网 HTTP 端口", Ports.httpPort(this));
-        g4.addView(eHttp.first);
+        LinearLayout g4 = new LinearLayout(this); g4.setOrientation(LinearLayout.HORIZONTAL);
+        final EditText eHttp = addNum(g4, "公网 HTTP 端口", Ports.httpPort(this));
         box.addView(g4, lp(-1, -2, 0, dp(8), 0, 0));
 
-        final EditText eNode = textField("节点地址", Ports.node(this));
-        box.addView(eNode.first, lp(-1, -2, 0, dp(8), 0, 0));
-        final EditText eDomain = textField("公网域名", Ports.domain(this));
-        box.addView(eDomain.first, lp(-1, -2, 0, dp(8), 0, dp(10)));
+        final EditText eNode = addText(box, "节点地址", Ports.node(this));
+        final EditText eDomain = addText(box, "公网域名", Ports.domain(this));
 
         Button save = button("保存并重启", true);
         save.setOnClickListener(v -> {
-            String e = Ports.set(this, "port_nginx", eNginx.second);
-            if (e == null) e = Ports.set(this, "port_panel", ePanel.second);
-            if (e == null) e = Ports.set(this, "port_php", ePhp.second);
-            if (e == null) e = Ports.set(this, "port_db", eDb.second);
-            if (e == null) e = Ports.set(this, "port_local", eLocal.second);
-            if (e == null) e = Ports.set(this, "node_port", eNodePort.second);
-            if (e == null) e = Ports.set(this, "http_port", eHttp.second);
+            String e = Ports.set(this, "port_nginx", val(eNginx));
+            if (e == null) e = Ports.set(this, "port_panel", val(ePanel));
+            if (e == null) e = Ports.set(this, "port_php", val(ePhp));
+            if (e == null) e = Ports.set(this, "port_db", val(eDb));
+            if (e == null) e = Ports.set(this, "port_local", val(eLocal));
+            if (e == null) e = Ports.set(this, "node_port", val(eNodePort));
+            if (e == null) e = Ports.set(this, "http_port", val(eHttp));
             if (e != null) { toast("端口填错了：" + e); return; }
-            Store.set(this, "node", eNode.second);
-            Store.set(this, "domain", eDomain.second);
+            Store.set(this, "node", val(eNode));
+            Store.set(this, "domain", val(eDomain));
             act(CoreService.ACTION_STOP_ALL);
             ui.postDelayed(() -> {
                 act(CoreService.ACTION_START_ALL);
@@ -501,19 +491,25 @@ public class MainActivity extends Activity {
         return wrapCard(box, "端口与连接", "\u2699", "#8B62D6");
     }
 
-    /** 返回 {包装 View, EditText}，用 first()/second() 语义见 Pair。 */
-    private android.util.Pair<LinearLayout, EditText> numField(String label, int val) {
-        return field(label, String.valueOf(val), InputType.TYPE_CLASS_NUMBER);
+    private static String val(EditText e) { return e.getText().toString().trim(); }
+
+    /** 两列数字输入；返回 EditText 便于读取。 */
+    private EditText addNum(LinearLayout row, String label, int v) {
+        return addField(row, label, String.valueOf(v), InputType.TYPE_CLASS_NUMBER);
     }
-    private android.util.Pair<LinearLayout, EditText> textField(String label, String val) {
-        return field(label, val, InputType.TYPE_CLASS_TEXT);
+    private EditText addText(LinearLayout parent, String label, String v) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        EditText et = addField(row, label, v, InputType.TYPE_CLASS_TEXT);
+        parent.addView(row, lp(-1, -2, 0, dp(8), 0, dp(10)));
+        return et;
     }
-    private android.util.Pair<LinearLayout, EditText> field(String label, String val, int type) {
+    private EditText addField(LinearLayout row, String label, String v, int type) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.addView(text(label, 10, MUTED, false));
         EditText et = new EditText(this);
-        et.setText(val);
+        et.setText(v);
         et.setSingleLine(true);
         et.setTextSize(12);
         et.setInputType(type);
@@ -526,34 +522,8 @@ public class MainActivity extends Activity {
         b.addView(et, lp(-1, -2, 0, dp(3), 0, 0));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
         p.setMargins(0, 0, dp(8), 0);
-        b.setLayoutParams(p);
-        return new android.util.Pair<>(b, et);
-    }
-
-    /** 本机签名证书指纹，方便核对是否同一张证书。 */
-    private String certFingerprint() {
-        try {
-            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(
-                    getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
-            android.content.pm.Signature[] arr = pi.signingInfo != null
-                    ? pi.signingInfo.getApkContentsSigners() : pi.signatures;
-            if (arr == null || arr.length == 0) return "未知";
-            byte[] b = java.security.MessageDigest.getInstance("SHA-256").digest(arr[0].toByteArray());
-            StringBuilder o = new StringBuilder();
-            for (int i = 0; i < 4; i++) { if (i > 0) o.append(':'); o.append(String.format("%02X", b[i])); }
-            return o.toString();
-        } catch (Exception e) { return "未知"; }
-    }
-
-    private void importConfig() {
-        android.content.ClipboardManager cm =
-                (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        android.content.ClipData cd = cm.getPrimaryClip();
-        if (cd == null || cd.getItemCount() == 0) { toast("剪贴板为空，请先复制配置"); return; }
-        CharSequence cs = cd.getItemAt(0).getText();
-        String r = Store.importConfig(this, cs == null ? "" : cs.toString());
-        toast(r);
-        if (r.startsWith("已恢复")) act(CoreService.ACTION_PULL_CONFIG);
+        row.addView(b, p);
+        return et;
     }
 
     // ---------------- UI 组件 ----------------
