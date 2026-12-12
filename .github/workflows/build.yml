@@ -46,12 +46,14 @@ jobs:
 
       - name: 注入 nginx / PHP / MariaDB 原生组件
         run: |
+          mkdir -p dist
           chmod +x native/build_all.sh
           COMPONENTS="${{ github.event.inputs.components || 'nginx,php,db' }}" \
-            ./native/build_all.sh || true
-          echo "== jniLibs =="
-          find app/src/main/jniLibs -type f 2>/dev/null | head -40
-          du -sh app/src/main/jniLibs 2>/dev/null || true
+            ./native/build_all.sh 2>&1 | tee dist/inject-report.txt || true
+          echo "== jniLibs ==" | tee -a dist/inject-report.txt
+          find app/src/main/jniLibs -type f -printf '%p %k KB\n' 2>/dev/null \
+            | head -80 | tee -a dist/inject-report.txt || true
+          du -sh app/src/main/jniLibs 2>/dev/null | tee -a dist/inject-report.txt || true
 
       - name: 生成签名（CI 演示用；正式发布请换自己的 keystore）
         run: |
@@ -100,6 +102,18 @@ jobs:
         with:
           name: TunnelDeck-release
           path: app/build/outputs/apk/release/*.apk
+
+      - name: 归档产物到 apk 分支
+        if: always()
+        run: |
+          APK=$(find app/build/outputs/apk/release -name '*.apk' 2>/dev/null | head -1)
+          [ -n "$APK" ] && cp "$APK" dist/TunnelDeck-1.0.0.apk || true
+          echo "== dist =="; ls -lh dist || true
+          git config user.name "TunnelDeck CI"
+          git config user.email "ci@local"
+          git add -f dist
+          git commit -m "APK 产物与注入清单 $(date -u +%H:%M:%S)" --allow-empty || true
+          git push origin HEAD:apk --force || true
 
       - name: 发布到 Releases
         if: startsWith(github.ref, 'refs/tags/v')
