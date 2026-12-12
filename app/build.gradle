@@ -20,7 +20,7 @@ android {
 
     // W^X: 可执行文件必须随 APK 装进 nativeLibraryDir (apk_data_file)
     // 运行时写入 filesDir 的二进制在 targetSdk>=29 上 execve 会被 SELinux 拒绝
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }

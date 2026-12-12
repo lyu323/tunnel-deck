@@ -68,7 +68,23 @@ jobs:
           gradle-version: '8.9'
 
       - name: 编译 Release
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: |
+          set +e
+          gradle assembleRelease --no-daemon --stacktrace > build-out.log 2>&1
+          rc=$?
+          tail -150 build-out.log
+          exit $rc
+
+      - name: 回传编译日志（诊断分支）
+        if: always()
+        run: |
+          [ -f build-out.log ] || echo "no log" > build-out.log
+          cp build-out.log ci-build.log
+          git config user.name "TunnelDeck CI"
+          git config user.email "ci@local"
+          git add -f ci-build.log
+          git commit -m "CI 构建日志 $(date -u +%H:%M:%S)" --allow-empty || true
+          git push origin HEAD:ci-logs --force || true
 
       - name: 校验 16KB 页对齐与签名
         run: |
