@@ -1,0 +1,65 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'gg.tunneldeck.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'gg.tunneldeck.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        // 无 AndroidX 依赖，纯 android.* API
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+    }
+
+    // W^X: 可执行文件必须随 APK 装进 nativeLibraryDir (apk_data_file)
+    // 运行时写入 filesDir 的二进制在 targetSdk>=29 上 execve 会被 SELinux 拒绝
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    signingConfigs {
+        release {
+            // CI 里用 keytool 生成；本地自行替换为你自己的正式签名
+            storeFile file('../debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+            // Android 15+ 16KB 页设备要求
+            // AGP 8.5+ 自带 zipalign -P 16
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+}
+
+dependencies {
+    // 刻意零第三方依赖：CI 不需要额外 Maven 解析，APK 也更小
+}
