@@ -46,7 +46,7 @@ public class CoreService extends Service {
             if (!running) return;
             // 3 秒探活：面板 / Nginx / 隧道，掉线自动拉起
             if (!WebPanel.alive()) {
-                LogBus.w(this, "面板", "端口无响应，自动重新拉起");
+                LogBus.w(CoreService.this, "面板", "端口无响应，自动重新拉起");
                 WebPanel.start(CoreService.this);
             }
             NativeStack.probe(CoreService.this);
