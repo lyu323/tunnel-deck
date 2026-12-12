@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 底部基线 -->
+    <path android:pathData="M 26,70 L 82,70"
+        android:strokeColor="#FFFFFF" android:strokeWidth="6"
+        android:strokeLineCap="round" />
+    <!-- 外拱（隧道口） -->
+    <path android:pathData="M 30,70 A 24,24 0 0 1 78,70"
+        android:strokeColor="#FFFFFF" android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <!-- 内拱 -->
+    <path android:pathData="M 41,70 A 13,13 0 0 1 67,70"
+        android:strokeColor="#CCFFFFFF" android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <!-- 中心节点 -->
+    <path android:pathData="M 54,48 A 5,5 0 1 0 54.01,48 Z"
+        android:fillColor="#FFFFFF" />
+    <!-- 两侧小节点 -->
+    <path android:pathData="M 34,58 A 2.6,2.6 0 1 0 34.01,58 Z M 74,58 A 2.6,2.6 0 1 0 74.01,58 Z"
+        android:fillColor="#CCFFFFFF" />
+</vector>

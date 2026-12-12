@@ -55,14 +55,21 @@ jobs:
             | head -80 | tee -a dist/inject-report.txt || true
           du -sh app/src/main/jniLibs 2>/dev/null | tee -a dist/inject-report.txt || true
 
-      - name: 生成签名（CI 演示用；正式发布请换自己的 keystore）
+      # 铁律：绝不在 CI 里随机生成 keystore。
+      # 每次构建都从同一份证书解码，否则同包名不同签名，用户覆盖安装必报「软件包冲突」。
+      - name: 固定签名证书（跨版本同证书）
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
-              -storepass android -keypass android -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=TunnelDeck, OU=Dev, O=TunnelDeck, L=CN, C=CN"
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then
+            echo "$SIGNING_KEYSTORE_B64" | base64 -d > debug.keystore
+            echo "证书来源：Actions Secret"
+          else
+            base64 -d signing/tunneldeck.jks.base64 > debug.keystore
+            echo "证书来源：仓库内固定证书"
           fi
+          keytool -list -v -keystore debug.keystore -storepass android \
+            -alias androiddebugkey 2>/dev/null | grep -E 'SHA1:|SHA256:' | head -2
 
       - name: Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -107,7 +114,7 @@ jobs:
         if: always()
         run: |
           APK=$(find app/build/outputs/apk/release -name '*.apk' 2>/dev/null | head -1)
-          [ -n "$APK" ] && cp "$APK" dist/TunnelDeck-1.1.0.apk || true
+          [ -n "$APK" ] && cp "$APK" dist/TunnelDeck-1.2.0.apk || true
           echo "== dist =="; ls -lh dist || true
           git config user.name "TunnelDeck CI"
           git config user.email "ci@local"

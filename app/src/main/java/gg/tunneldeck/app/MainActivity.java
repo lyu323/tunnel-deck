@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout navRow, content, dock;
     private TextView tvStatus, tvBanner, tvDiag;
+    private LinearLayout bannerBox;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private int current = 0;
     private String lastSig = "";
@@ -130,15 +131,20 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(14), dp(12), dp(14), dp(11));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.WHITE);
-        g.setCornerRadius(dp(15));
-        g.setStroke(1, LINE);
+        g.setColor(0xFFF0FAF6);
+        g.setCornerRadius(dp(16));
+        g.setStroke(1, 0xFFCDEBDD);
         c.setBackground(g);
         c.setElevation(dp(3));
+        bannerBox = c;
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        tvBanner = text("等待启动…", 11, 0xFF41535F, true);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dot = text("\u25CF", 12, GREEN, true);
+        dot.setPadding(0, 0, dp(8), 0);
+        row.addView(dot);
+        tvBanner = text("等待启动…", 11, 0xFF2C4A3E, true);
         tvBanner.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(tvBanner);
         TextView live = text("实时", 10, GREEN, true);
@@ -163,6 +169,11 @@ public class MainActivity extends Activity {
         boolean on = "运行中".equals(s.optString("panel"));
         tvStatus.setText(on ? "● 运行中" : "○ 未运行");
         tvStatus.setTextColor(on ? 0xFFE8FFF4 : 0xFFECEFF1);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(on ? 0xFFF0FAF6 : 0xFFFFF6EC);
+        bg.setStroke(1, on ? 0xFFCDEBDD : 0xFFF3DCC0);
+        bannerBox.setBackground(bg);
         String begin = s.optString("clock", "—");
         String up = s.optString("uptime", "—");
         tvBanner.setText(on
@@ -196,15 +207,24 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(20));
+        GradientDrawable gp = new GradientDrawable();
+        gp.setCornerRadius(dp(20));
         if (on) {
             g.setColors(new int[]{GREEN, GREEN_DARK});
+            gp.setColors(new int[]{GREEN_DARK, 0xFF0A6849});
             g.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            gp.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
             t.setElevation(dp(4));
         } else {
             g.setColor(Color.WHITE);
             g.setStroke(1, LINE);
+            gp.setColor(0xFFE7F1F4);
+            gp.setStroke(1, 0xFFC9DCE3);
         }
-        t.setBackground(g);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, gp);
+        states.addState(new int[]{}, g);
+        t.setBackground(states);
         return t;
     }
 
@@ -289,6 +309,10 @@ public class MainActivity extends Activity {
                         () -> openPanel(),
                         () -> copy("http://127.0.0.1:" + WebPanel.PORT + "/__bt/")
                 }));
+        content.addView(card("三步上手",
+                "① 点「启动全部」拉起本机服务与面板  →  ② 到「隧道」页粘贴 ME Frp 访问密钥、填隧道 ID  →  ③ 点「打开面板」查看 Web 控制台。\n" +
+                "状态横幅与日志页会直接给出失败原因和建议，不会静默无响应。",
+                "\u2726", "#17A673"));
         content.addView(rowsCard("运行明细", new String[][]{
                 {"开始时刻", s.optString("clock", "—")},
                 {"已运行时长", s.optString("uptime", "—")},
@@ -440,19 +464,56 @@ public class MainActivity extends Activity {
 
     private void settings() {
         content.addView(rowsCard("版本与环境", new String[][]{
-                {"版本", "1.1.0"}, {"min / target", "26 / 35"},
+                {"版本", "1.2.0"}, {"min / target", "26 / 35"},
+                {"签名证书", certFingerprint()},
                 {"页面对齐", "16KB（zipalign -P 16）"},
                 {"执行策略", "nativeLibraryDir / PIE / W^X 合规"},
                 {"明文 HTTP", "仅环回与局域网"},
                 {"凭据", "仅存 App 私有目录"}
         }, "\u2699", "#8B62D6"));
-        content.addView(actions(new String[]{"\u26A1 电池白名单", "\u2699 厂商设置", "\u263A 通知"},
-                new Runnable[]{ () -> act(CoreService.ACTION_BATTERY),
-                        () -> act(CoreService.ACTION_ROM_SETTINGS),
-                        () -> act(CoreService.ACTION_NOTIF_SETTINGS) }));
+        content.addView(actions(new String[]{"\u21E7 导出配置", "\u21E9 导入配置", "\u26A1 电池白名单"},
+                new Runnable[]{
+                        () -> { copy(Store.exportConfig(this)); toast("配置已复制（含密钥，别外发）"); },
+                        () -> importConfig(),
+                        () -> act(CoreService.ACTION_BATTERY)
+                }));
+        content.addView(actions(new String[]{"\u2699 厂商设置", "\u263A 通知设置", "\u21BB 刷新"},
+                new Runnable[]{ () -> act(CoreService.ACTION_ROM_SETTINGS),
+                        () -> act(CoreService.ACTION_NOTIF_SETTINGS),
+                        () -> render(current) }));
+        content.addView(card("升级与签名",
+                "本版起所有构建共用同一张签名证书，后续版本可直接覆盖安装，不会再出现「软件包与现有软件包存在冲突」。\n" +
+                "若你装过 v1.0.0 / v1.1.0（当时 CI 每次随机生成证书），需先卸载一次旧版：建议先在上方「导出配置」备份，装好后再「导入配置」。",
+                "\u2714", "#17A673"));
         content.addView(card("边界",
                 "关机、进程被杀或隧道掉线会导致公网入口中断；国产 ROM 的深度清理建议手动加白名单。",
                 "\u26A0", "#E58A2B"));
+    }
+
+    /** 本机签名证书指纹，方便核对是否同一张证书。 */
+    private String certFingerprint() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(
+                    getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            android.content.pm.Signature[] arr = pi.signingInfo != null
+                    ? pi.signingInfo.getApkContentsSigners() : pi.signatures;
+            if (arr == null || arr.length == 0) return "未知";
+            byte[] b = java.security.MessageDigest.getInstance("SHA-256").digest(arr[0].toByteArray());
+            StringBuilder o = new StringBuilder();
+            for (int i = 0; i < 4; i++) { if (i > 0) o.append(':'); o.append(String.format("%02X", b[i])); }
+            return o.toString();
+        } catch (Exception e) { return "未知"; }
+    }
+
+    private void importConfig() {
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        android.content.ClipData cd = cm.getPrimaryClip();
+        if (cd == null || cd.getItemCount() == 0) { toast("剪贴板为空，请先复制配置"); return; }
+        CharSequence cs = cd.getItemAt(0).getText();
+        String r = Store.importConfig(this, cs == null ? "" : cs.toString());
+        toast(r);
+        if (r.startsWith("已恢复")) act(CoreService.ACTION_PULL_CONFIG);
     }
 
     // ---------------- UI 组件 ----------------
@@ -460,6 +521,13 @@ public class MainActivity extends Activity {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setPadding(dp(2), dp(8), dp(2), dp(10));
+        View accent = new View(this);
+        GradientDrawable ag = new GradientDrawable();
+        ag.setCornerRadius(dp(3));
+        ag.setColors(new int[]{GREEN, 0xFF8FD9BE});
+        ag.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+        accent.setBackground(ag);
+        b.addView(accent, lp(dp(28), dp(3), 0, 0, 0, dp(7)));
         b.addView(text(title, 19, Color.parseColor("#1F2D36"), true));
         TextView s = text(sub, 11, Color.parseColor("#8A99A5"), false);
         s.setPadding(0, dp(3), 0, 0);
@@ -491,7 +559,11 @@ public class MainActivity extends Activity {
                 TextView k = text("  " + it[0], 11, MUTED, false);
                 head.addView(k);
                 c.addView(head);
-                TextView v = text(it[1], 15, Color.parseColor("#1F2D36"), true);
+                int vc = 0xFF1F2D36;
+                String raw = it[1];
+                if (raw.contains("运行中") || raw.contains("已内置") || raw.contains("✓")) vc = GREEN;
+                else if (raw.contains("未内置") || raw.contains("失败") || raw.contains("无响应")) vc = 0xFFC0632B;
+                TextView v = text(raw, 15, vc, true);
                 v.setSingleLine(true);
                 v.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 v.setPadding(0, dp(6), 0, 0);
@@ -624,14 +696,22 @@ public class MainActivity extends Activity {
         b.setPadding(dp(4), dp(8), dp(4), dp(8));
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(11));
+        GradientDrawable gp = new GradientDrawable();
+        gp.setCornerRadius(dp(11));
         if (primary) {
             g.setColors(new int[]{GREEN, GREEN_DARK});
+            gp.setColors(new int[]{GREEN_DARK, 0xFF0A6849});
             g.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            gp.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
             b.setElevation(dp(3));
         } else {
             g.setColor(0xFFEAF1F4);
+            gp.setColor(0xFFD8E6EB);
         }
-        b.setBackground(g);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, gp);
+        states.addState(new int[]{}, g);
+        b.setBackground(states);
         b.setTextColor(primary ? Color.WHITE : 0xFF41535F);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         return b;
@@ -667,7 +747,13 @@ public class MainActivity extends Activity {
     private void openPath(String path) {
         Intent i = new Intent(this, PanelActivity.class);
         i.putExtra(PanelActivity.EXTRA_PATH, path);
-        startActivity(i);
+        if (!WebPanel.alive()) {
+            act(CoreService.ACTION_START);
+            toast("正在拉起本机面板…");
+            ui.postDelayed(() -> startActivity(i), 1100);
+        } else {
+            startActivity(i);
+        }
     }
     private void pickFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);

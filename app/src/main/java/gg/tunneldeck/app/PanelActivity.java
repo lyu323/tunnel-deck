@@ -64,7 +64,7 @@ public class PanelActivity extends Activity {
         ws.setTextZoom(100);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onReceivedError(WebView view, int code, String desc, String failing) {
-                tvMsg.setText("页面加载失败：" + desc + " · 先到首页点「启动全部」");
+                tvMsg.setText("页面加载失败：" + desc + " · 点「刷新」重试，或先到首页点「启动全部」");
             }
             @Override public void onPageFinished(WebView view, String u) {
                 tvMsg.setText("已连接 " + u + " · 5 秒自动刷新");

@@ -64,6 +64,33 @@ public final class Store extends SQLiteOpenHelper {
         return n;
     }
 
+    /** 导出机主配置（含密钥，仅供本人备份；换证书需卸载重装时用它恢复）。 */
+    public static String exportConfig(Context c) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("app", "tunneldeck");
+            o.put("v", 1);
+            o.put("me_token", get(c, "me_token", ""));
+            o.put("proxy_id", get(c, "proxy_id", ""));
+            o.put("domain", get(c, "domain", ""));
+            return o.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    /** 导入配置，返回人类可读结果。 */
+    public static String importConfig(Context c, String s) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(s);
+            if (!"tunneldeck".equals(o.optString("app"))) return "不是轻隧面板的配置";
+            int n = 0;
+            for (String k : new String[]{"me_token", "proxy_id", "domain"}) {
+                String v = o.optString(k, "");
+                if (!v.isEmpty()) { set(c, k, v); n++; }
+            }
+            return "已恢复 " + n + " 项配置";
+        } catch (Exception e) { return "配置解析失败，请确认复制完整"; }
+    }
+
     /** 官方 API 签名：request_token = md5(request_time + md5(api_sk)) */
     public static String btToken(String sk, long t) {
         return md5(String.valueOf(t) + md5(sk));

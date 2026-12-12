@@ -216,11 +216,13 @@ public final class WebPanel {
                 "table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:10px 8px;border-bottom:1px solid #e9eff3;text-align:left}" +
                 "th{color:#8a99a5;font-size:11px}td:last-child{font-weight:600;text-align:right}" +
                 ".muted{font-size:11px;color:#8a99a5;margin-top:14px;line-height:1.7}" +
+                ".rf{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:20px;padding:7px 13px;font-size:12px;font-weight:600;cursor:pointer}" +
+                ".rf:active{background:rgba(255,255,255,.32)}" +
                 "@media(max-width:720px){nav{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:10px}" +
                 "nav a{text-align:center;padding:9px 4px;font-size:12px;margin:0}.wrap{flex-direction:column}" +
                 "th{display:none}td{display:block;border:0;padding:6px 0}td:last-child{text-align:left}" +
                 "td:before{content:attr(data-label);color:#8a99a5;margin-right:10px;font-weight:400}tr{border-bottom:1px solid #e9eff3;display:block;padding:8px 0}}" +
-                "</style><header><div>轻隧面板<small>无 root · 内网穿透运维面板 · 真值展示</small></div><div class=pill id=st>● 运行中</div></header>" +
+                "</style><header><div>轻隧面板<small>无 root · 内网穿透运维面板 · 真值展示</small></div><div style='display:flex;align-items:center;gap:8px'><button class=rf onclick='refresh()'>刷新</button><div class=pill id=st>● 运行中</div></div></header>" +
                 "<div class=wrap><nav><a class=on href=/__bt/>首页</a><a href=/file/>文件</a><a href=/api/status>状态 API</a><a href=/api/logs>日志</a></nav>" +
                 "<main><div class=kpi id=k></div><h2 style='margin-top:20px'>状态明细</h2>" +
                 "<div class=card><table id=t><tr><th>项目</th><th>值</th></tr></table></div>" +
